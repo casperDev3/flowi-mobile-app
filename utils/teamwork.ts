@@ -15,7 +15,9 @@ export interface TeamTask {
 export interface Discussion { kind?: "topic" | "chat"; taskIds?: string[]; archivedAt?: string; id: string; projectId: string; title: string; body: string; authorId: string; createdAt: string; updatedAt?: string }
 export interface Milestone { id: string; projectId: string; title: string; deadline?: string; taskIds: string[]; updatedAt?: string }
 export interface TeamPreferences { id: string; projectId: string; userId: string; weeklyHours?: number | null; homePage?: 'my-work' | 'overview'; watchedTaskIds?: string[]; watchedDiscussionIds?: string[]; updatedAt?: string }
-export interface WorkloadRow { userId: string; name: string; plannedMinutes: number; otherProjectMinutes: number; unestimated: number; unscheduledMinutes: number; activeCount: number; weeklyHours: number | null; remainingMinutes: number | null }
+export interface WorkloadRow { userId: string; name: string; plannedMinutes: number; otherProjectMinutes: number; unestimated: number; unscheduledMinutes: number; activeCount: number; weeklyHours: number | null; remainingMinutes: number | null;
+  /** B37 (s4-api-contract.md §7): глобальна доступність людини; старий сервер не віддає. Нормалізувати через `normalizeAvailability`. */
+  availability?: unknown }
 export function isLead(role: TeamRole) { return role === 'owner' || role === 'manager'; }
 export function isComplete(task: TeamTask) { return task.status === 'done' && (!task.reviewRequired || task.reviewState === 'approved'); }
 export function taskRights(task: TeamTask, role: TeamRole, userId: string) {

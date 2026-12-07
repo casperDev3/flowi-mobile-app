@@ -304,6 +304,16 @@ describe('applyPullItems', () => {
     expect(result.find(i => i.id === 'a')).toBeTruthy();
   });
 
+  test('B38: applyMovedTombstones (потік проєкту) — тумбстоун _movedTo видаляє; dirty-wins і далі діє', () => {
+    const local = [mkLocal('a', 1), mkLocal('b', 2)];
+    const serverItems = [
+      { local_id: 'a', data: { _movedTo: { space: 'personal' } }, deleted: true },
+      { local_id: 'b', data: { _movedTo: { space: 'personal' } }, deleted: true },
+    ];
+    const result = applyPullItems(local, serverItems, new Set(['tasks:b']), 'tasks', { applyMovedTombstones: true });
+    expect(result.map(i => i.id)).toEqual(['b']);
+  });
+
   test('звичайний тумбстоун (без _movedTo) видаляє, як і раніше', () => {
     const local = [mkLocal('a', 1)];
     const serverItems = [{ local_id: 'a', data: { val: 1 }, deleted: true }];

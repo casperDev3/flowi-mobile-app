@@ -31,13 +31,14 @@ import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
 import { useAuth } from '@/store/auth';
 import { useI18n } from '@/store/i18n';
 import { pluralForm } from '@/utils/activeTimersBar';
-import { hasPendingProjectOutbox, syncAllMyProjects } from '@/store/project-sync';
+import { fetchWorkspaceProjects, getWorkspaceProjects, hasPendingProjectOutbox, setWorkspaceProjects, syncAllMyProjects } from '@/store/project-sync';
 import { OfflineError, ApiError } from '@/store/api';
 import {
   changeMemberRole,
   createInviteLink,
   fetchProjectMembers,
   getCachedMembers,
+  inheritProjectMember,
   inviteByEmail,
   inviteDeliveryNotice,
   loadProjectInvites,
@@ -46,12 +47,15 @@ import {
   resendThrottleReason,
   revokeProjectInvite,
   setMembersCacheFor,
+  setProjectVisibility,
   transferProjectOwnership,
   type InviteByEmailResult,
   type InviteOut,
   type MemberOut,
 } from '@/store/project-team';
 import { haptic } from '@/utils/haptics';
+import { canInheritMember, fillTemplate, workTeamNamesFromMembers } from '@/utils/workTeamUi';
+import { workTeamErrorMessage } from '@/store/work-teams';
 import { fontFamily, radius } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
 import { Avatar, KpiCounter } from '@/components/ds';
@@ -131,8 +135,31 @@ export default function ProjectMembersScreen() {
   const [emailConfigured, setEmailConfigured] = useState(true);
   const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
 
+  /**
+   * B36 §4.4: приватність проєкту з `GET /projects/` (кеш `workspace_projects`).
+   * `undefined` — старий сервер поля не віддає: перемикач не показуємо.
+   */
+  const [isPrivate, setIsPrivate] = useState<boolean | undefined>(undefined);
+  const [privacyBusy, setPrivacyBusy] = useState(false);
+  const [accessNotice, setAccessNotice] = useState<string | null>(null);
+
+  const loadPrivacy = useCallback(async () => {
+    if (!projectId) return;
+    // Мережа з тихим фолбеком на кеш офлайн — приватність мусить бути свіжою.
+    // Збій тут не має ламати екран Учасників: перемикач просто не показуємо.
+    try {
+      const list = await fetchWorkspaceProjects();
+      const own = Array.isArray(list) ? list.find(p => p.id === projectId) : undefined;
+      setIsPrivate(typeof own?.isPrivate === 'boolean' ? own.isPrivate : undefined);
+    } catch (e) {
+      setIsPrivate(undefined);
+      if (__DEV__) console.warn('[project/members] приватність не прочитано:', e);
+    }
+  }, [projectId]);
+
   const load = useCallback(async () => {
     if (!projectId) return;
+    void loadPrivacy();
     setLoading(true);
     try {
       const list = await fetchProjectMembers(projectId);
@@ -154,7 +181,7 @@ export default function ProjectMembersScreen() {
     } finally {
       setLoading(false);
     }
-  }, [projectId]);
+  }, [projectId, loadPrivacy]);
 
   const loadInvites = useCallback(async () => {
     if (!projectId || !canManage) return;
@@ -171,6 +198,83 @@ export default function ProjectMembersScreen() {
   useFocusEffect(useCallback(() => { void load(); void loadInvites(); }, [load, loadInvites]));
 
   const myId = user?.id;
+
+  /** «Повернути до успадкування» (§4.4): прибрати пряму роль, роль дасть робоча команда. */
+  const handleInherit = useCallback((member: MemberOut) => {
+    if (!projectId) return;
+    const name = member.user.name || member.user.email;
+    const workTeamNames = (member.workTeams ?? []).map(t => t.name).join(', ');
+    Alert.alert(tr.projectMemberInherit, fillTemplate(tr.projectMemberInheritConfirm, { name, workTeams: workTeamNames }), [
+      { text: tr.cancel, style: 'cancel' },
+      {
+        text: tr.projectMemberInherit,
+        onPress: () => {
+          void (async () => {
+            setBusyUserId(member.user.id);
+            setAccessNotice(null);
+            try {
+              const updated = await inheritProjectMember(projectId, member.user.id);
+              const next = updated
+                ? members.map(m => (m.user.id === member.user.id ? updated : m))
+                : members.filter(m => m.user.id !== member.user.id);
+              if (!updated) setAccessNotice(fillTemplate(tr.projectMemberInheritGone, { name }));
+              setMembers(next);
+              void setMembersCacheFor(projectId, next);
+              haptic.success();
+            } catch (e) {
+              haptic.error();
+              Alert.alert(tr.error, workTeamErrorMessage(e, tr));
+              void load();
+            } finally {
+              setBusyUserId(null);
+            }
+          })();
+        },
+      },
+    ]);
+  }, [projectId, tr, members, load]);
+
+  /**
+   * Приватність (§4.4, лише owner). Зробити приватним — відвʼязати ВСІ робочі
+   * команди (доступ «лише через команду» зникає); неприватним — доступу не
+   * дає, команди треба привʼязати явно на екрані «Робочі команди».
+   */
+  const handleTogglePrivacy = useCallback(() => {
+    if (!projectId || isPrivate === undefined) return;
+    const nextPrivate = !isPrivate;
+    const linkedWorkTeamNames = workTeamNamesFromMembers(members);
+    const body = nextPrivate
+      ? fillTemplate(tr.projectMakePrivateConfirm, { workTeams: linkedWorkTeamNames.length ? ` (${linkedWorkTeamNames.join(', ')})` : '' })
+      : tr.projectMakeNonPrivateConfirm;
+    const action = nextPrivate ? tr.projectMakePrivate : tr.projectMakeNonPrivate;
+    Alert.alert(action, body, [
+      { text: tr.cancel, style: 'cancel' },
+      {
+        text: action,
+        style: nextPrivate ? 'destructive' : 'default',
+        onPress: () => {
+          void (async () => {
+            setPrivacyBusy(true);
+            setAccessNotice(null);
+            try {
+              const res = await setProjectVisibility(projectId, nextPrivate);
+              setIsPrivate(res.isPrivate);
+              const list = await getWorkspaceProjects();
+              await setWorkspaceProjects(list.map(p => (p.id === projectId ? { ...p, isPrivate: res.isPrivate } : p)));
+              setAccessNotice(fillTemplate(tr.projectPrivacyChanged, { n: res.affectedMembers }));
+              haptic.success();
+              void load();
+            } catch (e) {
+              haptic.error();
+              Alert.alert(tr.error, workTeamErrorMessage(e, tr));
+            } finally {
+              setPrivacyBusy(false);
+            }
+          })();
+        },
+      },
+    ]);
+  }, [projectId, isPrivate, members, tr, load]);
 
   const handleChangeRole = useCallback((member: MemberOut) => {
     if (!projectId) return;
@@ -543,6 +647,43 @@ export default function ProjectMembersScreen() {
           </View>
         )}
 
+        {accessNotice ? (
+          <View accessibilityLiveRegion="polite" style={[st.hint, { backgroundColor: tk.surface.card, marginBottom: 12 }]}>
+            <IconSymbol name="info.circle" size={14} color={c.sub} />
+            <Text style={{ color: c.text, fontSize: 12, marginLeft: 6, flex: 1 }}>{accessNotice}</Text>
+            <TouchableOpacity
+              onPress={() => setAccessNotice(null)}
+              accessibilityRole="button"
+              accessibilityLabel={tr.close}
+              style={st.iconBtn}>
+              <IconSymbol name="xmark" size={12} color={c.sub} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {isOwner && isPrivate !== undefined ? (
+          <View style={[st.linkCard, { backgroundColor: tk.surface.card }]}>
+            <Text accessibilityRole="header" style={{ color: c.text, fontSize: 13, fontFamily: fontFamily.semibold, marginBottom: 6 }}>{tr.projectPrivacyTitle}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <IconSymbol name={isPrivate ? 'eye.slash' : 'person.2.fill'} size={14} color={c.sub} />
+              <Text style={{ color: c.sub, fontSize: 12, lineHeight: 17, flex: 1 }}>{isPrivate ? tr.projectPrivateOn : tr.projectPrivateOff}</Text>
+            </View>
+            <TouchableOpacity
+              onPress={handleTogglePrivacy}
+              disabled={privacyBusy}
+              accessibilityRole="button"
+              accessibilityLabel={isPrivate ? tr.projectMakeNonPrivate : tr.projectMakePrivate}
+              accessibilityState={{ disabled: privacyBusy, busy: privacyBusy }}
+              style={[st.smallBtn, { flex: 0, alignSelf: 'flex-start', paddingHorizontal: 16, marginTop: 10, backgroundColor: tk.surface.subtle }]}>
+              {privacyBusy ? <ActivityIndicator size="small" color={c.sub} /> : (
+                <Text style={{ color: isPrivate ? c.text : tk.status.danger, fontSize: 13, fontFamily: fontFamily.semibold }}>
+                  {isPrivate ? tr.projectMakeNonPrivate : tr.projectMakePrivate}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
         {transferring && (
           <View style={[st.linkCard, { backgroundColor: tk.surface.card, marginBottom: 12 }]}>
             <Text style={{ color: c.text, fontSize: 13, fontFamily: fontFamily.semibold, marginBottom: 10 }}>{tr.projectMembersTransferOwnershipHint}</Text>
@@ -593,6 +734,33 @@ export default function ProjectMembersScreen() {
                       {member.user.name || member.user.email}{isMe ? ` (${tr.projectMembersYou})` : ''}
                     </Text>
                     <Text numberOfLines={1} style={{ color: c.sub, fontSize: 12, marginTop: 2 }}>{member.user.email}</Text>
+                    {member.source ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                        <View style={[st.sourceBadge, { backgroundColor: c.dim }]}>
+                          <Text style={{ color: c.sub, fontSize: 11, fontFamily: fontFamily.semibold }}>
+                            {member.source === 'owner' ? tr.projectMemberSourceOwner : member.source === 'work_team' ? tr.projectMemberSourceWorkTeam : tr.projectMemberSourceDirect}
+                          </Text>
+                        </View>
+                        {member.workTeams && member.workTeams.length > 0 ? (
+                          <Text numberOfLines={1} style={{ color: c.sub, fontSize: 11, flexShrink: 1 }}>
+                            {fillTemplate(tr.projectMemberViaWorkTeams, { names: member.workTeams.map(t => t.name).join(', ') })}
+                          </Text>
+                        ) : null}
+                      </View>
+                    ) : null}
+                    {member.overridden ? (
+                      <Text numberOfLines={2} style={{ color: c.sub, fontSize: 11, marginTop: 2 }}>{tr.projectMemberOverridden}</Text>
+                    ) : null}
+                    {/* Окрема дія, не пункт меню: Android показує лише 3 кнопки Alert. */}
+                    {!isMe && !busy && canInheritMember(role, member) ? (
+                      <TouchableOpacity
+                        onPress={() => handleInherit(member)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${tr.projectMemberInherit}: ${member.user.name || member.user.email}`}
+                        style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' }}>
+                        <Text style={{ color: c.text, fontSize: 12, fontFamily: fontFamily.semibold, textDecorationLine: 'underline' }}>{tr.projectMemberInherit}</Text>
+                      </TouchableOpacity>
+                    ) : null}
                   </View>
                   <View style={[st.roleBadge, { backgroundColor: c.dim }]}>
                     <Text style={{ color: c.text, fontSize: 12, fontFamily: fontFamily.medium }}>{roleLabel(member.role)}</Text>
@@ -867,6 +1035,7 @@ const st = StyleSheet.create({
   hint: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.nested, padding: 16 },
   memberRow: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.nested, padding: 16, marginBottom: 8 },
   roleBadge: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4, marginLeft: 8 },
+  sourceBadge: { borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 2 },
   // 44 pt мін. висота й центр по обох осях — усі три ряди сегментів
   // (роль / термін / ліміт) однакові навіть коли підпис довший за комірку.
   segment: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, paddingVertical: 8, paddingHorizontal: 6 },

@@ -52,7 +52,7 @@ import { uuidV4 } from '@/utils/uuid';
 import { deleteNoteRecord, linkedHref, navigateTo, persistNote, readNoteById } from './noteActions';
 import { NoteAttachmentsSection, type NoteAttachmentsHandle } from './NoteAttachments';
 import { NOTE_TOOLBAR_ID, NoteFormatAccessory, NoteFormatToolbar, type NoteToolbarAction } from './NoteFormatToolbar';
-import { NoteMoreSheet, type NoteTargetOption } from './NoteMoreSheet';
+import { NoteMoreSheet } from './NoteMoreSheet';
 import { markdownColorsFor, pickerColorsFor, type NotesPalette } from './notesTheme';
 
 export const NOTE_AUTOSAVE_MS = 600;
@@ -101,14 +101,14 @@ export interface NoteEditorProps {
   projectLabel: string;
   tasks: readonly NoteLinkOption[];
   meetings: readonly NoteLinkOption[];
-  moveTargets: readonly NoteTargetOption[];
   userId: string | null;
   onClose: () => void;
   onSaved: (note: Note, all: Note[] | null) => void;
   onDeleted: (all: Note[] | null) => void;
   /** Перетворення: нотатка вже збережена, лист відкриває екран. */
   onConvert: (mode: 'task' | 'meeting', note: Note) => void;
-  onMove: (note: Note, projectId: string | null) => void;
+  /** «Перенести / Копіювати в…» (B38): нотатку вже збережено, аркуш відкриває екран. */
+  onMove: (note: Note) => void;
   /** Спільна сесія (див. NoteEditorSession); без неї — власна. */
   session?: NoteEditorSession;
   /**
@@ -167,7 +167,7 @@ export function continueListOnEnter(prev: string, next: string, cursor: number):
 
 export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function NoteEditor(props, ref) {
   const {
-    note, isNew, live, canEdit, colors: c, isDark, compact, projectLabel, tasks, meetings, moveTargets, userId,
+    note, isNew, live, canEdit, colors: c, isDark, compact, projectLabel, tasks, meetings, userId,
     onClose, onSaved, onDeleted, onConvert, onMove, session, embedded = false,
   } = props;
   const { tr } = useI18n();
@@ -565,9 +565,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
 
       <NoteMoreSheet visible={more} onClose={() => setMore(false)} colors={c}
         archived={archived} canArchive={hasContent}
-        moveTargets={hasContent ? moveTargets : []} currentProjectId={shown.projectId ?? null}
+        canMove={hasContent}
         onArchive={() => { void commit(base => setNoteArchived(base, !isNoteArchived(base), new Date().toISOString())); }}
-        onMove={projectId => { void flush().then(current => { if (current) onMove(current, projectId); }); }}
+        onMove={() => { void flush().then(current => { if (current) onMove(current); }); }}
         onDelete={remove} />
     </View>
   );

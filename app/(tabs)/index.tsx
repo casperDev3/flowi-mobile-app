@@ -49,6 +49,7 @@ import {
   TODAY_MEETINGS_PREVIEW, type Meeting,
 } from '@/utils/meetings';
 import { MeetingDetailBody, MeetingDetailHeader } from '@/components/meetings/MeetingDetail';
+import { openRecordMove, RECORD_MOVE_AFTER_CLOSE_MS } from '@/components/shared/RecordMoveSheet';
 import { MeetingProjectChip } from '@/components/meetings/MeetingProjectChip';
 import {isLead,taskRights} from '@/utils/teamwork';
 import { TeamTaskPanel, hasTeamContext } from '@/components/projects/TeamTaskPanel';
@@ -1985,6 +1986,12 @@ export default function TasksScreen() {
       onRename={canPlanSelectedTask ? title => editTaskFields(selectedTask.id, { title }) : undefined}
       onClose={() => closeTaskDetail(false)}
       onCopy={() => copyTask(selectedTask)}
+      // B38: «Перенести / Копіювати в…» — деталь спершу закриваємо (NEW-02).
+      onMove={() => {
+        const target = { collection: 'tasks' as const, localId: selectedTask.id, title: selectedTask.title, record: selectedTask as unknown as Record<string, unknown> };
+        closeTaskDetail(false);
+        openRecordMove(target, { delayMs: RECORD_MOVE_AFTER_CLOSE_MS });
+      }}
       // Ручку малює нижній аркуш (BottomSheet), панель планшета її не має.
       showHandle={false}
       colors={{ text: c.text, sub: c.sub, border: c.border, dim: c.dim, accent: c.accent }}
@@ -2073,6 +2080,12 @@ export default function TasksScreen() {
       original={viewedMeetingOrig}
       onEdit={editViewedMeeting}
       onClose={closeMeetingView}
+      onMove={() => {
+        // Повторювана зустріч — переносимо ОРИГІНАЛ (не розгорнутий екземпляр).
+        const orig = viewedMeetingOrig;
+        closeMeetingView();
+        openRecordMove({ collection: 'meetings', localId: orig._origId ?? orig.id, title: orig.title, record: orig as unknown as Record<string, unknown> }, { delayMs: RECORD_MOVE_AFTER_CLOSE_MS });
+      }}
       isExpanded={showDetailColumn}
       colors={meetingDetailColors}
       tr={tr}

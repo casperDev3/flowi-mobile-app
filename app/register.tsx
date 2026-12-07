@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -77,6 +77,10 @@ export default function RegisterScreen() {
   const [generalError, setGeneralError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  // ST-AUTH-01: «Далі» на клавіатурі — по черзі на наступне поле.
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
+  const passwordRepeatRef = useRef<TextInput>(null);
 
   const k = dsTokens(isDark);
   const c = {
@@ -174,7 +178,7 @@ export default function RegisterScreen() {
     const trimEmail = email.trim().toLowerCase();
     if (!trimEmail) {
       haptic.error();
-      setEmailError(tr.authInvalidEmail);
+      setEmailError(tr.authEmailRequired);
       return;
     }
     if (!EMAIL_RE.test(trimEmail)) {
@@ -183,6 +187,11 @@ export default function RegisterScreen() {
       return;
     }
 
+    if (!password) {
+      haptic.error();
+      setPasswordError(tr.authPasswordRequired);
+      return;
+    }
     if (password.length < 8) {
       haptic.error();
       setPasswordError(tr.authWeakPassword);
@@ -246,6 +255,8 @@ export default function RegisterScreen() {
                   autoCapitalize="words"
                   textContentType="name"
                   returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => emailRef.current?.focus()}
                 />
               </View>
 
@@ -255,6 +266,7 @@ export default function RegisterScreen() {
                   <Text style={{ color: c.red }}>*</Text>
                 </Text>
                 <TextInput
+                  ref={emailRef}
                   style={[st.input, { color: c.text },
                     emailError
                       ? { borderWidth: 1, borderColor: c.red, borderRadius: 8 }
@@ -266,6 +278,7 @@ export default function RegisterScreen() {
                   accessibilityLabel={tr.authEmail}
                   accessibilityHint={emailError || undefined}
                   onChangeText={v => { setEmail(v); if (emailError) setEmailError(''); }}
+                  onFocus={() => { setEmailError(''); setGeneralError(''); }}
                   onBlur={() => validateEmailFormat(email)}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -273,6 +286,8 @@ export default function RegisterScreen() {
                   textContentType="emailAddress"
                   autoComplete="email"
                   returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                 />
               </View>
               {emailError ? (
@@ -286,6 +301,7 @@ export default function RegisterScreen() {
                 </Text>
                 <View style={st.passwordRow}>
                   <TextInput
+                    ref={passwordRef}
                     style={[st.input, { color: c.text, flex: 1 },
                       passwordError
                         ? {
@@ -303,6 +319,9 @@ export default function RegisterScreen() {
                     textContentType="newPassword"
                     autoComplete="new-password"
                     returnKeyType="next"
+                    submitBehavior="submit"
+                    onFocus={() => { setPasswordError(''); setGeneralError(''); }}
+                    onSubmitEditing={() => passwordRepeatRef.current?.focus()}
                   />
                   <TouchableOpacity
                     onPress={() => setShowPassword(v => !v)}
@@ -326,6 +345,7 @@ export default function RegisterScreen() {
                 </Text>
                 <View style={st.passwordRow}>
                   <TextInput
+                    ref={passwordRepeatRef}
                     style={[st.input, { color: c.text, flex: 1 },
                       passwordError
                         ? {

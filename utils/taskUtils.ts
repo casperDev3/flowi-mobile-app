@@ -47,7 +47,22 @@ export interface TaskHistoryEvent {
 
 export interface Task {
   integrationArchived?: boolean;
-  integration?: { provider: string; linkId: string; state: string; url?: string };
+  /** `removed_at_source` — задачу видалили у Worksection (бейдж «Видалено у WS»). */
+  integrationArchiveReason?: string;
+  /** Пише сервер. `errorCode`/`pending` — стан черги WS-дзеркала (worksection-2way §J1). */
+  integration?: { provider: string; linkId: string; state: string; url?: string; errorCode?: string; pending?: boolean };
+  /** Задачу відвʼязали від WS (G1): звичайна задача з посиланням на колишнє джерело. */
+  integrationUnlinked?: { provider: string; at?: string; url?: string };
+  /** WS-дзеркало (B1), пише сервер: сирий WS-пріоритет 0..10. */
+  externalPriority?: number | null;
+  /** WS-дзеркало: імʼя незіставленого WS-виконавця. */
+  externalAssigneeLabel?: string;
+  /** WS-дзеркало: чекліст задачі у WS, лише для читання. */
+  externalChecklist?: { id: string; title: string; done: boolean }[];
+  /** WS-дзеркало: задача лише у Flowi — ставиться при створенні, далі незмінне. */
+  localOnly?: boolean;
+  /** WS-дзеркало: local id WS-повʼязаного батька — ставиться при створенні. */
+  parentTaskId?: string;
   backlogKind?: 'idea' | 'bug';
   bugSteps?: string;
   bugExpected?: string;

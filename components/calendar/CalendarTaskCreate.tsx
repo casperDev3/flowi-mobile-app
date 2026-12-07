@@ -11,7 +11,7 @@
  * «Детальніше» створює завдання й відкриває його повну картку на «Завданнях»
  * — повний редактор у застосунку один.
  */
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { TaskQuickCreate, type QuickCreateProject } from '@/components/tasks/card/TaskQuickCreate';
@@ -31,6 +31,7 @@ import { assigneeForPersonalProjectTask, priorityFields, type Task } from '@/uti
 import type { CalendarColors } from './palette';
 import { glassRimFor } from '@/components/shared/dsTheme';
 import { OverlayMaterial } from '@/components/ds/OverlayMaterial';
+import { useWsLocalOnlyFields } from '@/components/tasks/WsTaskBadge';
 
 /**
  * Нове завдання з чернетки — ті самі правила, що й `addTask` на екрані
@@ -105,11 +106,15 @@ export function CalendarTaskCreate({
     [projects, roles],
   );
   const all = useMemo(() => projects.map(p => ({ id: p.id, name: p.name, color: p.color })), [projects]);
+  // worksection-2way §C4: «Лише в Flowi» для дзеркального WS-проєкту.
+  const wsLocalOnlyFields = useWsLocalOnlyFields();
+  const [localOnly, setLocalOnly] = useState(false);
 
   // Кожне відкриття — чиста чернетка з днем (і проєктом), з якого натиснули «+».
   const reset = editor.reset;
   useEffect(() => {
     if (!visible) return;
+    setLocalOnly(false);
     reset(ACTIVE_COLUMN_ID, {
       deadline: deadline ?? null,
       projectId: projectId && canEditProjectItem(projectId, roles) ? projectId : null,
@@ -122,7 +127,7 @@ export function CalendarTaskCreate({
   const submit = (openFull: boolean) => {
     const task = buildQuickTask(editor.draft, { statuses, sprints, userId });
     if (!task) return;
-    onCreate(task, openFull);
+    onCreate({ ...task, ...wsLocalOnlyFields(task.projectId, localOnly) }, openFull);
   };
 
   return (
@@ -140,6 +145,7 @@ export function CalendarTaskCreate({
             today={today}
             onSave={() => submit(false)}
             onMore={() => submit(true)}
+            localOnly={{ value: localOnly, onChange: setLocalOnly }}
             colors={c}
             isDark={isDark}
             locale={locale}

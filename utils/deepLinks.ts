@@ -3,8 +3,13 @@
  * docs/release-rc1/deeplinks.md).
  *
  * Що сюди приходить (усе — одним рядком URL, як його віддає ОС):
- *  - universal / app link `https://app.flowi.com.ua/app/...`, `/invite...`
- *    (а також старий хост `api.flowi.casperdev.site`, який Caddy 301-ить);
+ *  - universal / app link кабінету `https://app.flowi.com.ua/<розділ>/...`
+ *    (`/tasks`, `/p/<id>/board?task=…`, `/` — огляд) і `/invite...`; легасі
+ *    форма `/app/...` (до 2026-11 кабінет жив під префіксом `/app`; веб 308-ить
+ *    її на голий шлях, а збережені на сервері сповіщення досі несуть
+ *    `/app/...` у `web_link`) приймається НАЗАВЖДИ — префікс зрізається
+ *    (`cabinetPathSegments`); також старий хост `api.flowi.casperdev.site`,
+ *    який Caddy 301-ить;
  *  - власна схема `flowi://…` і її аліас `ftrackingapp://…` (N-1 посилання,
  *    віджети, сервер `core/notifications/registry.py`).
  *
@@ -17,13 +22,18 @@
  *    швидкий запис нотатки, повернення з Google OAuth, QR коробки): шлях
  *    іде в expo-router як є.
  *
- * Таблиця `WEB_TO_MOBILE_ROUTES` — кожна сторінка веб-кабінету `/app/**` →
- * екран застосунку. Вона ж лежить у спільній фікстурі
+ * Таблиця `WEB_TO_MOBILE_ROUTES` — кожна сторінка веб-кабінету (голий шлях,
+ * `/` — огляд) → екран застосунку. Вона ж лежить у спільній фікстурі
  * (`__tests__/fixtures/deeplinks-web.json` = flowi-web-app/lib/__fixtures__/deeplinks.json):
  * веб-тест валиться на новій сторінці кабінету без рядка, мобільний — коли
  * таблиця тут розійшлась із фікстурою чи ціль не існує в `app/`.
- * Невідомий шлях → найближчий батько з таблиці (без запиту), в крайньому
- * разі — «Сьогодні».
+ * Голий шлях — кабінет, лише якщо це `/` або його перший сегмент є в
+ * `CABINET_TOP_SEGMENTS` (allowlist: `/login`, `/legal`, `/api`, `/c/…`,
+ * `/workspace`, `/healthz`, лендинг тощо — НЕ наше, `null`). Легасі `/app/**`
+ * — кабінет завжди, як раніше. Невідомий шлях кабінету → найближчий батько з
+ * таблиці (без запиту), в крайньому разі — «Сьогодні».
+ * Ті самі сегменти — у `app.json` (Android `pathPrefix`, `APP_LINK_PATH_PREFIXES`,
+ * паритет-тест) і в AASA вебу (`flowi-web-app/lib/well-known.ts`).
  *
  * Модуль без React/expo-router/сховища (лише `canonicalCloudOrigin` з
  * api-config): його імпортує `app/+native-intent.tsx`, що виконується до
@@ -60,85 +70,128 @@ export interface ResolvedLink {
   match: DeepLinkMatch;
 }
 
-/** Веб `/app/**` → мобільний маршрут. `[param]` — один сегмент; статичний сегмент сильніший за `[param]`. */
+/**
+ * Веб-кабінет (голий шлях; `/` — огляд) → мобільний маршрут. `[param]` —
+ * один сегмент; статичний сегмент сильніший за `[param]`. Легасі `/app/...`
+ * сюди не пишеться: префікс зрізається до пошуку (`cabinetPathSegments`).
+ * Перший сегмент рядка не може бути `[param]` — інакше кабінетом став би будь-який шлях.
+ */
 export const WEB_TO_MOBILE_ROUTES: readonly (readonly [web: string, mobile: string])[] = [
-  ['/app', '/(tabs)/today'],
-  ['/app/admin', '/admin-workspace'],
-  ['/app/admin/inbox', '/admin-workspace'],
-  ['/app/admin-workspace/analytics', '/admin-workspace'],
-  ['/app/agent', '/(tabs)/today'],
-  ['/app/banks', '/banks'],
-  ['/app/budget', '/budget'],
-  ['/app/calendar', '/calendar'],
-  ['/app/clients', '/clients'],
-  ['/app/clients/[id]', '/client/[id]'],
-  ['/app/containers', '/containers'],
-  ['/app/containers/print', '/containers'],
-  ['/app/finance', '/(tabs)/explore'],
-  ['/app/finance/subscriptions', '/subscriptions'],
-  ['/app/health', '/(tabs)/health'],
-  ['/app/health/activity', '/health-activity'],
-  ['/app/health/body', '/health-body'],
-  ['/app/health/nutrition', '/health-nutrition'],
-  ['/app/health/profile', '/health-profile'],
-  ['/app/health/sleep', '/health-sleep'],
-  ['/app/health/summary', '/health-summary'],
-  ['/app/health/vitals', '/health-vitals'],
-  ['/app/ideas', '/feedback'],
+  ['/', '/(tabs)/today'],
+  ['/admin', '/admin-workspace'],
+  ['/admin/inbox', '/admin-workspace'],
+  ['/admin-workspace/analytics', '/admin-workspace'],
+  ['/agent', '/(tabs)/today'],
+  ['/banks', '/banks'],
+  ['/budget', '/budget'],
+  ['/calendar', '/calendar'],
+  ['/clients', '/clients'],
+  ['/clients/[id]', '/client/[id]'],
+  ['/containers', '/containers'],
+  ['/containers/print', '/containers'],
+  ['/finance', '/(tabs)/explore'],
+  ['/finance/subscriptions', '/subscriptions'],
+  ['/health', '/(tabs)/health'],
+  ['/health/activity', '/health-activity'],
+  ['/health/body', '/health-body'],
+  ['/health/nutrition', '/health-nutrition'],
+  ['/health/profile', '/health-profile'],
+  ['/health/sleep', '/health-sleep'],
+  ['/health/summary', '/health-summary'],
+  ['/health/vitals', '/health-vitals'],
+  ['/ideas', '/feedback'],
   // «Вхідні ідеї та баги» — скринька команди (feedback-inbox.md §10.4), як `admin/inbox` реєстру.
-  ['/app/inbox', '/admin-workspace'],
-  ['/app/integrations', '/integrations'],
-  ['/app/integrations/settings', '/integrations/settings'],
-  ['/app/invites', '/invites'],
-  ['/app/meetings', '/calendar'],
-  ['/app/menu', '/menu'],
-  ['/app/menu/join', '/menu-invite'],
-  ['/app/notes', '/notes'],
-  ['/app/notifications', '/notifications'],
-  ['/app/notifications/verify-email', '/settings-notifications'],
-  ['/app/p/[id]', '/project/[id]/overview'],
-  ['/app/p/[id]/activity', '/project/[id]/activity'],
-  ['/app/p/[id]/archive', '/project/[id]/archive'],
-  ['/app/p/[id]/backlog', '/project/[id]/backlog'],
-  ['/app/p/[id]/board', '/project/[id]/tasks'],
-  ['/app/p/[id]/budget', '/project/[id]/budget'],
-  ['/app/p/[id]/calendar', '/project/[id]/calendar'],
-  ['/app/p/[id]/discussions', '/project/[id]/discussions'],
-  ['/app/p/[id]/feedback', '/project/[id]/overview'],
-  ['/app/p/[id]/integrations', '/project/[id]/integrations'],
-  ['/app/p/[id]/integrations/settings', '/project/[id]/integrations/settings'],
-  ['/app/p/[id]/list', '/project/[id]/tasks'],
-  ['/app/p/[id]/meetings', '/project/[id]/meetings'],
-  ['/app/p/[id]/members', '/project/[id]/members'],
-  ['/app/p/[id]/my-work', '/project/[id]/my-work'],
-  ['/app/p/[id]/notes', '/project/[id]/notes'],
-  ['/app/p/[id]/overview', '/project/[id]/overview'],
-  ['/app/p/[id]/settings', '/project/[id]/settings'],
-  ['/app/p/[id]/sprints', '/project/[id]/sprints'],
-  ['/app/p/[id]/tasks', '/project/[id]/tasks'],
-  ['/app/p/[id]/time', '/project/[id]/time'],
-  ['/app/p/[id]/timeline', '/project/[id]/tasks'],
-  ['/app/p/[id]/workload', '/project/[id]/workload'],
-  ['/app/prevention', '/health-prevention'],
-  ['/app/projects', '/projects'],
-  ['/app/settings', '/(tabs)/settings'],
-  ['/app/settings/notifications', '/settings-notifications'],
-  ['/app/tasks', '/(tabs)'],
-  ['/app/time', '/(tabs)/time'],
-  ['/app/training', '/training'],
-  ['/app/training/[groupId]', '/training/[groupId]'],
-  ['/app/training/[groupId]/activity', '/training/[groupId]'],
-  ['/app/training/[groupId]/exercises', '/training/[groupId]/exercises'],
-  ['/app/training/[groupId]/leaderboard', '/training/[groupId]/leaderboard'],
-  ['/app/training/[groupId]/members', '/training/[groupId]/members'],
-  ['/app/training/[groupId]/members/[userId]', '/training/[groupId]/member/[userId]'],
-  ['/app/training/[groupId]/programs', '/training/[groupId]/programs'],
-  ['/app/training/[groupId]/programs/[programId]', '/training/[groupId]/program/[programId]'],
-  ['/app/training/[groupId]/quests', '/training/[groupId]/quests'],
-  ['/app/training/[groupId]/settings', '/training/[groupId]'],
-  ['/app/training/join', '/training-invite'],
-  ['/app/training/session/[sessionId]', '/training/session/[sessionId]'],
-  ['/app/workouts', '/workouts'],
+  ['/inbox', '/admin-workspace'],
+  ['/integrations', '/integrations'],
+  ['/integrations/settings', '/integrations/settings'],
+  ['/invites', '/invites'],
+  ['/meetings', '/calendar'],
+  ['/menu', '/menu'],
+  ['/menu/join', '/menu-invite'],
+  ['/notes', '/notes'],
+  ['/notifications', '/notifications'],
+  ['/notifications/verify-email', '/settings-notifications'],
+  ['/p/[id]', '/project/[id]/overview'],
+  ['/p/[id]/activity', '/project/[id]/activity'],
+  ['/p/[id]/archive', '/project/[id]/archive'],
+  ['/p/[id]/backlog', '/project/[id]/backlog'],
+  ['/p/[id]/board', '/project/[id]/tasks'],
+  ['/p/[id]/budget', '/project/[id]/budget'],
+  ['/p/[id]/calendar', '/project/[id]/calendar'],
+  ['/p/[id]/discussions', '/project/[id]/discussions'],
+  ['/p/[id]/feedback', '/project/[id]/overview'],
+  ['/p/[id]/integrations', '/project/[id]/integrations'],
+  ['/p/[id]/integrations/settings', '/project/[id]/integrations/settings'],
+  ['/p/[id]/list', '/project/[id]/tasks'],
+  ['/p/[id]/meetings', '/project/[id]/meetings'],
+  ['/p/[id]/members', '/project/[id]/members'],
+  ['/p/[id]/my-work', '/project/[id]/my-work'],
+  ['/p/[id]/notes', '/project/[id]/notes'],
+  ['/p/[id]/overview', '/project/[id]/overview'],
+  ['/p/[id]/settings', '/project/[id]/settings'],
+  ['/p/[id]/sprints', '/project/[id]/sprints'],
+  ['/p/[id]/tasks', '/project/[id]/tasks'],
+  ['/p/[id]/time', '/project/[id]/time'],
+  ['/p/[id]/timeline', '/project/[id]/tasks'],
+  ['/p/[id]/workload', '/project/[id]/workload'],
+  ['/prevention', '/health-prevention'],
+  ['/projects', '/projects'],
+  ['/settings', '/(tabs)/settings'],
+  ['/settings/notifications', '/settings-notifications'],
+  ['/tasks', '/(tabs)'],
+  ['/time', '/(tabs)/time'],
+  ['/training', '/training'],
+  ['/training/[groupId]', '/training/[groupId]'],
+  ['/training/[groupId]/activity', '/training/[groupId]'],
+  ['/training/[groupId]/exercises', '/training/[groupId]/exercises'],
+  ['/training/[groupId]/leaderboard', '/training/[groupId]/leaderboard'],
+  ['/training/[groupId]/members', '/training/[groupId]/members'],
+  ['/training/[groupId]/members/[userId]', '/training/[groupId]/member/[userId]'],
+  ['/training/[groupId]/programs', '/training/[groupId]/programs'],
+  ['/training/[groupId]/programs/[programId]', '/training/[groupId]/program/[programId]'],
+  ['/training/[groupId]/quests', '/training/[groupId]/quests'],
+  ['/training/[groupId]/settings', '/training/[groupId]'],
+  ['/training/join', '/training-invite'],
+  ['/training/session/[sessionId]', '/training/session/[sessionId]'],
+  ['/workouts', '/workouts'],
+];
+
+/** Сегмент, під яким кабінет жив до 2026-11 (`/app/tasks`). Приймається назавжди. */
+export const LEGACY_CABINET_SEGMENT = 'app';
+
+/**
+ * Перші сегменти сторінок кабінету (`tasks`, `p`, `finance`, …) — у порядку
+ * таблиці, без дублікатів. Голий шлях — кабінет лише з таким першим
+ * сегментом (або `/`); з цього ж списку — Android `pathPrefix` (app.json) і
+ * AASA вебу.
+ */
+export const CABINET_TOP_SEGMENTS: readonly string[] = [
+  ...new Set(
+    WEB_TO_MOBILE_ROUTES.map(([web]) => web.split('/').filter(Boolean)[0]).filter((s): s is string => Boolean(s)),
+  ),
+];
+
+const CABINET_TOP_SEGMENT_SET: ReadonlySet<string> = new Set(CABINET_TOP_SEGMENTS);
+
+/**
+ * Android App Links `pathPrefix` для сегмента: `/<seg>`, якщо в таблиці є
+ * сторінка рівно `/<seg>` (pathPrefix `/<seg>/` її б не зловив), інакше
+ * `/<seg>/` — щільніше (голий `/p` ловив би `/privacy`).
+ */
+export function cabinetPathPrefix(segment: string): string {
+  return WEB_TO_MOBILE_ROUTES.some(([web]) => web === `/${segment}`) ? `/${segment}` : `/${segment}/`;
+}
+
+/**
+ * Усі `pathPrefix` інтент-фільтра App Links у app.json (паритет-тест):
+ * запрошення, легасі `/app/` і сегменти кабінету. Голого `/` немає й не буде —
+ * він забрав би в браузера весь сайт (вхід, лендинг, API). Корінь `/`
+ * (огляд) тому відкривається на Android у браузері.
+ */
+export const APP_LINK_PATH_PREFIXES: readonly string[] = [
+  '/invite',
+  `/${LEGACY_CABINET_SEGMENT}/`,
+  ...CABINET_TOP_SEGMENTS.map(cabinetPathPrefix),
 ];
 
 /**
@@ -214,7 +267,7 @@ const COMPILED: readonly CompiledRoute[] = WEB_TO_MOBILE_ROUTES.map(([web, mobil
 
 /**
  * Точний збіг; з кількох — найконкретніший (менше `[param]`): статичний
- * `/app/training/join` мусить перемогти `/app/training/[groupId]`.
+ * `/training/join` мусить перемогти `/training/[groupId]`.
  */
 function matchRoute(segments: readonly string[]): { mobile: string; params: Record<string, string> } | null {
   let best: { mobile: string; params: Record<string, string>; dynamic: number } | null = null;
@@ -287,17 +340,37 @@ function finish(kind: DeepLinkKind, rawRoute: string, match: DeepLinkMatch): Res
 }
 
 /**
- * Веб-шлях кабінету (`/app/...`, вже percent-encoded, як у `URL.pathname`) →
- * мобільний маршрут. Точний рядок зберігає запит (`?open=`, `?space=` …),
- * батько/фолбек — ні (запит батькові нічого не каже).
+ * Сегменти шляху кабінету БЕЗ легасі-префікса або null, якщо це не кабінет.
+ *  - `/app`, `/app/`, `/app/x/…` — легасі: префікс зрізається рівно одним
+ *    сегментом (`/apple`, `/apps` — не він), і шлях — кабінет ЗАВЖДИ, як
+ *    до переїзду (невідомий `/app/brand-new` → «Сьогодні»);
+ *  - голий шлях — кабінет, лише якщо це `/` або перший сегмент є в
+ *    `CABINET_TOP_SEGMENTS`. `/login`, `/register`, `/forgot-password`,
+ *    `/workspace`, `/legal`, `/api/…`, `/.well-known/…`, `/c/…`, `/healthz`,
+ *    лендинг і будь-яка нова публічна сторінка — НЕ кабінет.
+ */
+export function cabinetPathSegments(pathname: string): string[] | null {
+  if (!pathname.startsWith('/')) return null;
+  const segments = pathname.split('/').filter(Boolean);
+  if (segments[0] === LEGACY_CABINET_SEGMENT) return segments.slice(1);
+  if (segments.length === 0 || CABINET_TOP_SEGMENT_SET.has(segments[0])) return segments;
+  return null;
+}
+
+/**
+ * Веб-шлях кабінету (голий `/p/<id>/board` або легасі `/app/p/<id>/board`,
+ * вже percent-encoded, як у `URL.pathname`) → мобільний маршрут. Точний рядок
+ * зберігає запит (`?open=`, `?space=` …), батько/фолбек — ні (запит батькові
+ * нічого не каже). Не кабінет (`cabinetPathSegments`) → null.
  */
 export function resolveWebAppPath(pathname: string, search = ''): ResolvedLink | null {
-  const segments = pathname.split('/').filter(Boolean);
-  if (segments[0] !== 'app') return null;
+  const segments = cabinetPathSegments(pathname);
+  if (!segments) return null;
   if (segments.some(s => safeDecode(s) === null || s === '..' || s === '.')) return null;
   const exact = matchRoute(segments);
   if (exact) return finish('app', fillPattern(exact.mobile, exact.params) + renameQuery(search, QUERY_ALIASES[exact.mobile]), 'table');
-  for (let n = segments.length - 1; n >= 1; n -= 1) {
+  // До n = 0 включно: корінь `/` — рядок таблиці з нулем сегментів.
+  for (let n = segments.length - 1; n >= 0; n -= 1) {
     const parent = matchRoute(segments.slice(0, n));
     if (parent) return finish('app', fillPattern(parent.mobile, parent.params), 'parent');
   }
@@ -321,8 +394,9 @@ export function resolveIncomingLink(input: string | null | undefined): ResolvedL
       if (path === '/invite') return finish('invite', `/invite${url.search}`, 'table');
       if (path === '/invite/menu') return finish('invite', `/menu-invite${url.search}`, 'table');
       if (path === '/invite/training') return finish('invite', `/training-invite${url.search}`, 'table');
-      if (path === '/app' || path.startsWith('/app/')) return resolveWebAppPath(path, url.search);
-      return null;
+      // Запрошення — лише голі `/invite*` (вище, ДО зрізання легасі `/app`);
+      // решта — кабінет або не наше (`cabinetPathSegments`).
+      return resolveWebAppPath(path, url.search);
     }
 
     if (!APP_SCHEMES.includes(scheme)) return null;

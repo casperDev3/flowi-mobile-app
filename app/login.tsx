@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -42,13 +42,17 @@ export default function LoginScreen() {
   // ширину вікна змушує око бігати від мітки до курсора через пів екрана.
   const contentWidth = useContentWidth();
 
-  const [email, setEmail] = useState('');
+  // FORGOT-EMAIL: адреса їздить між входом і скиданням пароля параметром.
+  const params = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [generalError, setGeneralError] = useState('');
   const [emailError, setEmailError] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  // ST-AUTH-01: «Далі» на клавіатурі переводить на наступне поле.
+  const passwordRef = useRef<TextInput>(null);
   useAnnounce(generalError || passwordError || emailError); // WCAG 4.1.3
 
   const k = dsTokens(isDark);
@@ -80,8 +84,10 @@ export default function LoginScreen() {
     const trimEmail = email.trim().toLowerCase();
     if (!trimEmail || !password) {
       haptic.error();
-      if (!trimEmail) setEmailError(tr.authInvalidEmail);
-      if (!password) setPasswordError(tr.authInvalidCreds);
+      // AUTH-EMPTY-ERRORS: порожнє поле — «введіть …», а не «невірний формат»
+      // чи «невірний email або пароль».
+      if (!trimEmail) setEmailError(tr.authEmailRequired);
+      if (!password) setPasswordError(tr.authPasswordRequired);
       return;
     }
     if (!EMAIL_RE.test(trimEmail)) {
@@ -192,6 +198,7 @@ export default function LoginScreen() {
                   accessibilityHint={emailError || undefined}
                   value={email}
                   onChangeText={v => { setEmail(v); if (emailError) setEmailError(''); }}
+                  onFocus={() => { setEmailError(''); setGeneralError(''); }}
                   onBlur={() => validateEmailFormat(email)}
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -199,6 +206,8 @@ export default function LoginScreen() {
                   textContentType="emailAddress"
                   autoComplete="email"
                   returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                 />
               </View>
               {emailError ? (
@@ -215,6 +224,7 @@ export default function LoginScreen() {
                 </Text>
                 <View style={st.passwordRow}>
                   <TextInput
+                    ref={passwordRef}
                     style={[
                       st.input,
                       { color: c.text, flex: 1 },
@@ -232,6 +242,7 @@ export default function LoginScreen() {
                     accessibilityHint={passwordError || undefined}
                     value={password}
                     onChangeText={v => { setPassword(v); if (passwordError) setPasswordError(''); }}
+                    onFocus={() => { setPasswordError(''); setGeneralError(''); }}
                     secureTextEntry={!showPassword}
                     textContentType="password"
                     autoComplete="current-password"
@@ -279,7 +290,7 @@ export default function LoginScreen() {
 
             <TouchableOpacity
               style={st.linkBtn}
-              onPress={() => router.push('/forgot-password')}
+              onPress={() => router.push({ pathname: '/forgot-password', params: email.trim() ? { email: email.trim() } : {} } as never)}
               accessibilityRole="link"
             >
               <Text style={[st.linkText, { color: c.text, fontFamily: fontFamily.semibold }]}>

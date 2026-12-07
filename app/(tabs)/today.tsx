@@ -9,6 +9,7 @@ import {
   Text,
   TouchableOpacity,
   View,
+  useWindowDimensions,
 } from 'react-native';
 
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -17,6 +18,9 @@ import { UpcomingPaymentsCard, useUpcomingPayments } from '@/components/finance/
 import { MeetingProjectChip } from '@/components/meetings/MeetingProjectChip';
 import { useInPlaceProjectTask } from '@/components/projects/ProjectTaskSheet';
 import { RingCell } from '@/components/health/RingCell';
+import { zoneWidths } from '@/components/layout-zones';
+import { useUndoToast } from '@/components/shared/UndoToast';
+import { TasksTodayPaneEditable } from '@/components/tasks/TasksTodayPaneEditable';
 import { AnimatedCheck } from '@/components/shared/AnimatedCheck';
 import { PressableScale } from '@/components/shared/PressableScale';
 // Верхній інсет рахує ScreenHeader усередині AppHeader (useTopInset у JS).
@@ -32,7 +36,15 @@ import { useScreenView } from '@/hooks/use-screen-view';
 import { useStorageRefresh } from '@/hooks/use-storage-refresh';
 import { useToday } from '@/hooks/use-today';
 import { useAuth } from '@/store/auth';
-import { canEditProjectItem, useProjectRoles } from '@/hooks/use-project-roles';
+import { useProjectRoles } from '@/hooks/use-project-roles';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { isWsTaskVisibleIn, wsSummaryFor } from '@/utils/integrationDisplay';
+import { guardWsTasks, isWsMirrorTask } from '@/utils/wsTask';
+import { taskRights } from '@/utils/teamwork';
+import { toggleTaskInList, undoToggleInList } from '@/utils/taskToggle';
+import { myTodayActiveCount } from '@/utils/taskListView';
+import { elapsedSince } from '@/utils/taskTimer';
+import type { ActiveTimer } from '@/utils/activeTimers';
 import { MODULE_SETTINGS_ROUTE, type ModuleId } from '@/constants/nav';
 import { areModulesEnabled, isModuleEnabled, useUiModules } from '@/store/ui-preferences';
 import { loadData } from '@/store/storage';
@@ -125,6 +137,36 @@ function Section({ index, animate, motion, children }: {
   );
 }
 
+/**
+ * Скільки секунд таймери, що йдуть, уже відрахували СЬОГОДНІ (від локальної
+ * півночі `day`). Без цього «Сьогодні» показувало «0 хв відстежено», поки
+ * йде таймер: завершені сесії пишуться в time_entries лише на зупинці
+ * (NAT-IPAD-TODAY-02). Таймер, запущений учора, рахується від півночі.
+ */
+export function runningSecondsToday(timers: readonly Pick<ActiveTimer, 'startedAt'>[], day: Date, now: number = Date.now()): number {
+  const midnight = new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
+  let total = 0;
+  for (const timer of timers) {
+    const started = Date.parse(timer.startedAt);
+    if (!Number.isFinite(started)) continue;
+    const from = Math.max(started, midnight);
+    if (now > from) total += elapsedSince(new Date(from).toISOString(), now);
+  }
+  return total;
+}
+
+/** «Зараз» з кроком у хвилину — частіше плитці часу оновлюватись нема сенсу. */
+function useMinuteNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
+}
+
 /** Скільки триває вступна анімація секцій (8 × 50мс затримки + 250мс). */
 const INTRO_ANIMATION_MS = 800;
 
@@ -136,7 +178,7 @@ export default function TodayScreen() {
   // розтягувався на ~1130pt, і три колонки ставали надто широкими для
   // коротких карток. Колонки рахуємо від уже обмеженої ширини (пороги
   // masonryColumnCount задані для ширини екрана, поля в них уже враховано).
-  const { sizeClass } = useResponsive();
+  const { sizeClass, isWide } = useResponsive();
   const gutter = Layout.gutter[sizeClass];
   const columnCount = masonryColumnCount(Math.min(useScreenWidth(), Layout.wideMaxWidth));
   // DS v2: canvas + білі картки без рамок і блюру; KPI — тонкі великі цифри.
@@ -296,8 +338,10 @@ export default function TodayScreen() {
     weekday: 'long', day: 'numeric', month: 'long',
   });
 
-  // Tasks
-  const activeCount  = tasks.filter(t => t.status === 'active').length;
+  // Tasks — одне число «моє на сьогодні» для KPI, бейджа картки й шапки
+  // «Завдань» (utils/taskListView.ts myTodayActiveCount, TODAY-COUNTS). Раніше
+  // тут рахувались УСІ активні задачі, а на «Завданнях» — лише з дедлайном
+  // сьогодні, і три місця показували три різні числа.
 
   /**
    * Незавершені завдання на сьогодні — прострочені та з дедлайном сьогодні,
@@ -313,16 +357,24 @@ export default function TodayScreen() {
   // (§3.7 «Особисте агрегує»); з попереднім особистим-only списком задача
   // проєкту в «У процесі» завжди показувалась як звичайне «До роботи».
   const projectRoles = useProjectRoles();
+  // worksection-2way §I4: WS-задачі дзеркала з `showInHome=false` на
+  // Головній не показуються (і не рахуються).
+  const integrations = useProjectIntegrations();
+  const homeTasks = useMemo(() => tasks.filter(t => isWsTaskVisibleIn(t, 'home', integrations)), [tasks, integrations]);
   // Той самий набір, що й секція «Прострочені» на «Завданнях»: лише МОЇ
   // задачі (§3.7, isMyTask — без беклогу й чужих задач проєктів). Раніше Home
   // рахував усі сирі задачі й казав «3 прострочено», а Завдання — 2 (P2
   // аудиту 2026-10).
-  const overdueCount = tasks.filter(task =>
+  const overdueCount = homeTasks.filter(task =>
     isOverdue(task) && (user?.id === undefined || isMyTask(task, user.id, projectRoles)),
   ).length;
   const todayGroups = useMemo(
-    () => groupTodayTasks(tasks, statusColumns, today, TODAY_PREVIEW_LIMIT, user?.id, projectRoles),
-    [tasks, statusColumns, today, user?.id, projectRoles],
+    () => groupTodayTasks(homeTasks, statusColumns, today, TODAY_PREVIEW_LIMIT, user?.id, projectRoles),
+    [homeTasks, statusColumns, today, user?.id, projectRoles],
+  );
+  const activeCount = useMemo(
+    () => myTodayActiveCount(homeTasks, statusColumns, today, user?.id, projectRoles),
+    [homeTasks, statusColumns, today, user?.id, projectRoles],
   );
 
   // Health
@@ -362,10 +414,15 @@ export default function TodayScreen() {
   const hasPrimaryAccounts = accounts.some(a => !a.archived && (a.currency || 'UAH') === primaryCode);
   const headlineValue = hasPrimaryAccounts ? overview.totalByCurrency[primaryCode] ?? 0 : overview.month.net;
 
-  // Time today
+  // Time today: завершені сесії + те, що таймери, які йдуть, уже відрахували
+  // від півночі (оновлення раз на хвилину, лише поки щось іде).
+  const { activeTimers } = useTimerContext();
+  const timersRunning = activeTimers.length > 0;
+  const minuteNow = useMinuteNow(timersRunning);
   const trackedSec = time
     .filter(e => isSameDay(new Date(e.date), today))
-    .reduce((s, e) => s + (e.duration || 0), 0);
+    .reduce((s, e) => s + (e.duration || 0), 0)
+    + (timersRunning ? runningSecondsToday(activeTimers, today, Math.max(minuteNow, Date.now())) : 0);
 
   const habitsDone = habits.filter(h => habitDoneToday(h)).length;
 
@@ -376,35 +433,77 @@ export default function TodayScreen() {
     [meetings, today],
   );
 
+  // Статична зона «Сьогодні» на екрані Завдань — те саме рішення, що й у
+  // ZoneLayout (zoneWidths). Коли вона там видна, графік уже досяжний і тут
+  // його не дублюємо.
+  const { width: windowWidth } = useWindowDimensions();
+  const screenWidth = useScreenWidth();
+  const tasksStaticZoneShown = zoneWidths({
+    windowWidth, screenWidth, wide: isWide, wantStatic: true, wantDynamic: false,
+  }).showStatic;
+  // Джерела графіка — як у колонці екрана Завдань: лише МОЇ задачі (§3.7).
+  const dayActivitySources = useMemo(() => ({
+    tasks: user?.id === undefined ? tasks : tasks.filter(task => isMyTask(task, user.id, projectRoles)),
+    meetings,
+    timers: activeTimers,
+  }), [tasks, user?.id, projectRoles, meetings, activeTimers]);
+
   // ─── Handlers ──────────────────────────────────────────────────────────────
 
   const { stopTimerForTask } = useTimerContext();
+  const { show: showUndo, element: undoElement } = useUndoToast(true);
   // Contract §4.1: «Сьогодні» агрегує задачі БУДЬ-ЯКОГО проєкту (§3.7) —
   // глядач бачить їх тут так само, як на екрані Завдань, і без цієї
   // перевірки міг відмічати чужі проєктні задачі готовими просто зі списку
   // дня (review finding, той самий гандикап, що й у `(tabs)/index.tsx`).
-
+  //
+  // Сама відмітка — спільне правило utils/taskToggle.ts (ST-TODAY-01): колонка,
+  // підзавдання, історія, наступна копія повтору; задача з перевіркою чи
+  // вимогами до результату закривається в картці («Команда»), а не галочкою.
   const handleToggleTask = useCallback(async (id: string) => {
-    if (!canEditProjectItem(tasks.find(t => t.id === id)?.projectId, projectRoles)) return;
+    const current = tasks.find(t => t.id === id);
+    if (current?.projectId) {
+      // D3: WS-задача дзеркала — лише зіставлені з WS.
+      const wsSummary = wsSummaryFor(current.projectId, integrations);
+      if (!taskRights(current, projectRoles[current.projectId] ?? 'owner', String(user?.id ?? ''), isWsMirrorTask(current, integrations) ? { wsEditors: wsSummary?.wsEditors ?? [] } : undefined).execute) return;
+      if (current.status !== 'done' && (current.reviewRequired || current.resultRequirements?.length)) {
+        openProjectTask(current, 'team');
+        return;
+      }
+    }
     // Читання й запис — під одним блокуванням ключа (updateSynced): pull між
     // ними інакше пішов би на сервер як DELETE.
-    let becameDone = false;
-    const updated = await updateSynced<Task>('tasks', fresh => fresh.map(t => {
-      if (t.id !== id) return t;
-      becameDone = t.status !== 'done';
-      return { ...t, status: t.status === 'done' ? 'active' : 'done' } as Task;
-    }));
-    setTasks(updated);
+    let result: ReturnType<typeof toggleTaskInList> | null = null;
+    try {
+      const updated = await updateSynced<Task>('tasks', fresh => {
+        result = toggleTaskInList(fresh, id, statusColumns);
+        // WS-задача: статус іде у WS, read-only чекліст лишається (B3.2).
+        return guardWsTasks(fresh, result.tasks, integrations);
+      });
+      setTasks(updated);
+    } catch (e) {
+      if (__DEV__) console.warn('[today] відмітка не вдалася:', e);
+      showUndo(tr.dayActErrSave);
+      return;
+    }
+    const done = result as ReturnType<typeof toggleTaskInList> | null;
+    if (!done?.prev) return;
     haptic.light();
     // Як на екрані Завдань (pendingTimerStops) і у вебі: «готово» зупиняє
     // таймер задачі — ПІСЛЯ того, як наш запис 'tasks' ліг у сховище, бо стор
     // дописує сесію тим самим read-modify-write. Без таймера — no-op (стор
     // звіряється зі свіжим реєстром і нічого не пише).
-    if (becameDone) {
+    if (done.becameDone) {
       await stopTimerForTask(id);
       setTasks(await loadData<Task[]>('tasks', []));
+      const snapshot = done.prev;
+      showUndo(tr.taskMarkedDone, () => {
+        void updateSynced<Task>('tasks', fresh => undoToggleInList(fresh, snapshot))
+          .then(setTasks)
+          .catch(e => { if (__DEV__) console.warn('[today] скасування відмітки не вдалося:', e); });
+      });
     }
-  }, [stopTimerForTask, tasks, projectRoles]);
+  }, [stopTimerForTask, tasks, projectRoles, user?.id, openProjectTask, statusColumns, showUndo, tr.taskMarkedDone, tr.dayActErrSave, integrations]);
 
   /** Перегляд зустрічі — на екрані Завдань (там живе MeetingDetail), екземпляр за датою. */
   const openMeeting = useCallback((m: Meeting) => {
@@ -577,6 +676,15 @@ export default function TodayScreen() {
               {fmtTime(trackedSec)}
             </Text>
             <Text style={{ color: t.text.secondary, fontSize: 12, marginTop: 2 }}>{tr.todayTracked}</Text>
+            {timersRunning && (
+              <View
+                accessible
+                accessibilityLabel={tr.dayActRunningTitle}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: g.accent.coral.ink }} />
+                <Text numberOfLines={1} style={{ color: g.accent.coral.ink, fontSize: 12, fontFamily: fontFamily.semibold }}>{tr.dayActRunningTitle}</Text>
+              </View>
+            )}
           </StatTile>
           )}
         </View>
@@ -699,8 +807,11 @@ export default function TodayScreen() {
             </View>
           ))}
           {todayGroups.hidden > 0 && (
+            // «Ще N» — рівно скільки рядків сховано: бейдж рахує незавершене
+            // (те саме число, що на «Завданнях»), а рядки — ще й закрите
+            // сьогодні, тож «Показати всі (total)» давало третє число.
             <ShowAllRow
-              label={tr.showAllCount.replace('{count}', String(todayGroups.total))}
+              label={tr.uxTasksMoreCount.replace('{n}', String(todayGroups.hidden))}
               color={t.text.primary}
               c={c}
               onPress={() => router.push('/')}
@@ -749,6 +860,37 @@ export default function TodayScreen() {
           {/* Власний marginBottom картки (потрібний на «Фінансах») тут гасимо:
               відступ між секціями дає сітка. */}
           <UpcomingPaymentsCard data={upcomingPayments} isDark={isDark} c={c} tr={tr} lang={lang} style={{ marginBottom: 0 }} />
+        </Section>
+      ),
+    });
+  }
+
+  // 7. «Активність дня» з правкою сесій (DAYACT-REACH). На екрані Завдань
+  // вона живе в статичній зоні, а та з'являється лише на дуже широкому
+  // вікні (zoneWidths) — на телефоні й 11" iPad графік був недосяжний.
+  // Як і обіцяє ZoneLayout («static не показується — вона вкладка
+  // «Сьогодні»»), тут вона окремою секцією. Ключа немає в правилі власника,
+  // тож orderTodaySections ставить її в кінець — після «оплат».
+  if (moduleOn('tasks') && !tasksStaticZoneShown) {
+    sections.push({
+      key: 'day-activity',
+      node: (
+        <Section index={6} animate={animateIntro} motion={motion}>
+          {/* Рядок-обгортка: корінь колонки має flex:1, і в прокрутці без
+              висоти він стискався б до нуля; у рядку flex:1 — це ширина. */}
+          <View style={{ flexDirection: 'row' }}>
+            <TasksTodayPaneEditable
+              today={today}
+              locale={locale}
+              meetings={todayMeetings}
+              activitySources={dayActivitySources}
+              onOpenMeeting={openMeeting}
+              onOpenCalendar={() => router.push('/calendar' as never)}
+              colors={{ text: c.text, sub: c.sub, border: t.border.hairline, dim: t.surface.subtle, accent: g.accent.lavender.ink }}
+              tr={tr}
+              showUndo={showUndo}
+            />
+          </View>
         </Section>
       ),
     });
@@ -904,6 +1046,7 @@ export default function TodayScreen() {
         </ScrollView>
       </View>
       {projectTaskSheet}
+      {undoElement}
     </View>
   );
 }

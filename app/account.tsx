@@ -1,5 +1,5 @@
 import { useRouter, type Href } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,10 +22,9 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { dsTokens } from '@/hooks/use-ds';
 import { useContentWidth } from '@/hooks/use-content-width';
 import { ApiError, OfflineError } from '@/store/api';
-import { UnsyncedOutboxError, useAuth } from '@/store/auth';
+import { useAuth } from '@/store/auth';
 import { useI18n } from '@/store/i18n';
 import { throttleMessage } from '@/store/auth-throttle';
-import { useSync } from '@/store/sync-engine';
 import { haptic } from '@/utils/haptics';
 import { fontFamily } from '@/constants/theme';
 import { Avatar, BentoCard, BentoGrid, MeshBackground } from '@/components/ds';
@@ -35,8 +34,7 @@ export default function AccountScreen() {
   const isDark = cs === 'dark';
   const router = useRouter();
   const { tr } = useI18n();
-  const { user, updateProfile, changePassword, deleteAccount, switchWorkspace } = useAuth();
-  const { pendingCount } = useSync();
+  const { user, updateProfile, changePassword, deleteAccount } = useAuth();
   // Керування акаунтом — теж форма: на планшеті тримаємо її в колонці,
   // інакше кнопка збереження відʼїжджає від свого поля на пів екрана вправо.
   const contentWidth = useContentWidth();
@@ -51,15 +49,20 @@ export default function AccountScreen() {
   const [name, setName] = useState(user?.name ?? '');
   const [nameSaving, setNameSaving] = useState(false);
   const [nameError, setNameError] = useState('');
+  // ACCOUNT-NAME: імʼя можна й стерти (лишиться email); «Зберегти» активна
+  // лише коли є що зберігати; підтвердження — рядком під полем, без Alert.
+  const [nameSaved, setNameSaved] = useState(false);
+  const nameUnchanged = name.trim() === (user?.name ?? '').trim();
 
   const handleSaveName = async () => {
     setNameError('');
-    if (!name.trim()) return;
+    setNameSaved(false);
+    if (nameUnchanged) return;
     setNameSaving(true);
     try {
       await updateProfile(name.trim());
       haptic.success();
-      Alert.alert(tr.accountNameSaved, '');
+      setNameSaved(true);
     } catch (e: unknown) {
       haptic.error();
       if (e instanceof OfflineError) {
@@ -85,12 +88,16 @@ export default function AccountScreen() {
   const [showRepeat, setShowRepeat] = useState(false);
   const [pwdSaving, setPwdSaving] = useState(false);
   const [pwdError, setPwdError] = useState('');
+  // ST-AUTH-01: «Далі» — на наступне поле.
+  const newPwdRef = useRef<TextInput>(null);
+  const repeatPwdRef = useRef<TextInput>(null);
 
   const handleChangePassword = async () => {
     setPwdError('');
     if (!oldPwd || !newPwd || !repeatPwd) {
       haptic.error();
-      setPwdError(tr.authInvalidCreds);
+      // AUTH-EMPTY-ERRORS: порожнє поле — «введіть пароль», не «невірний».
+      setPwdError(tr.authPasswordRequired);
       return;
     }
     if (newPwd !== repeatPwd) {
@@ -130,40 +137,12 @@ export default function AccountScreen() {
   };
 
   // ── Switch workspace (контракт §2.3) ─────────────────────────────────────
-  const [switching, setSwitching] = useState(false);
-
-  const runSwitchWorkspace = async (force: boolean) => {
-    setSwitching(true);
-    try {
-      await switchWorkspace(force);
-      router.replace({ pathname: '/workspace', params: { change: '1' } });
-    } catch (e) {
-      if (e instanceof UnsyncedOutboxError) {
-        // Синк не встиг — питаємо явно, а не мовчки стираємо непровштовхнуте.
-        Alert.alert(tr.workspaceSwitchSyncFailedTitle, tr.workspaceSwitchSyncFailedMsg, [
-          { text: tr.cancel, style: 'cancel' },
-          { text: tr.workspaceSwitchProceedAnyway, style: 'destructive', onPress: () => { void runSwitchWorkspace(true); } },
-        ]);
-        return;
-      }
-      if (__DEV__) console.warn('[account] switchWorkspace failed:', e);
-    } finally {
-      setSwitching(false);
-    }
-  };
-
+  // ST-WS-01: спершу адреса, потім вихід. workspace.tsx (?change=1) сам
+  // перевіряє нову адресу й лише після успіху викликає switchWorkspace — з
+  // попередженням про незасинхронізоване. Раніше вихід ішов ДО перевірки, і
+  // «Скасувати» на екрані адреси лишало людину вже без сесії.
   const handleSwitchWorkspace = () => {
-    const message = pendingCount > 0
-      ? `${tr.workspaceSwitchOutboxWarning}\n\n${tr.workspaceSwitchConfirmMsg}`
-      : tr.workspaceSwitchConfirmMsg;
-    Alert.alert(tr.workspaceSwitchConfirmTitle, message, [
-      { text: tr.cancel, style: 'cancel' },
-      {
-        text: tr.workspaceSwitchButton,
-        style: 'destructive',
-        onPress: () => { void runSwitchWorkspace(false); },
-      },
-    ]);
+    router.push('/workspace?change=1' as Href);
   };
 
   // ── Delete account ────────────────────────────────────────────────────────
@@ -278,7 +257,7 @@ export default function AccountScreen() {
                   placeholderTextColor={k.text.muted}
                   placeholder={tr.authName}
                   value={name}
-                  onChangeText={v => { setName(v); setNameError(''); }}
+                  onChangeText={v => { setName(v); setNameError(''); setNameSaved(false); }}
                   autoCapitalize="words"
                   autoCorrect={false}
                   returnKeyType="done"
@@ -287,14 +266,17 @@ export default function AccountScreen() {
               </View>
             </View>
             {nameError ? <Text style={[st.error, { color: c.red }]}>{nameError}</Text> : null}
+            {nameSaved ? (
+              <Text accessibilityLiveRegion="polite" style={[st.error, { color: c.sub }]}>{tr.accountNameSaved}</Text>
+            ) : null}
             <TouchableOpacity
-              style={[st.btn, { backgroundColor: nameSaving ? k.action.primaryPressed : k.action.primary }]}
+              style={[st.btn, { backgroundColor: nameSaving ? k.action.primaryPressed : k.action.primary, opacity: nameUnchanged && !nameSaving ? 0.4 : 1 }]}
               activeOpacity={0.82}
               onPress={handleSaveName}
-              disabled={nameSaving || !name.trim()}
+              disabled={nameSaving || nameUnchanged}
               accessibilityRole="button"
               accessibilityLabel={tr.accountSaveName}
-              accessibilityState={{ disabled: nameSaving || !name.trim(), busy: nameSaving }}
+              accessibilityState={{ disabled: nameSaving || nameUnchanged, busy: nameSaving }}
             >
               {nameSaving ? (
                 <ActivityIndicator color={k.text.onAction} />
@@ -320,6 +302,8 @@ export default function AccountScreen() {
                     textContentType="password"
                     autoComplete="current-password"
                     returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => newPwdRef.current?.focus()}
                   />
                   <TouchableOpacity
                     onPress={() => setShowOld(v => !v)}
@@ -335,6 +319,7 @@ export default function AccountScreen() {
                 <Text style={[st.fieldLabel, { color: c.sub }]}>{tr.authNewPassword}</Text>
                 <View style={st.row}>
                   <TextInput
+                    ref={newPwdRef}
                     style={[st.input, { color: c.text, flex: 1 }]}
                     placeholderTextColor={k.text.muted}
                     placeholder="••••••••"
@@ -343,6 +328,8 @@ export default function AccountScreen() {
                     secureTextEntry={!showNew}
                     textContentType="newPassword"
                     returnKeyType="next"
+                    submitBehavior="submit"
+                    onSubmitEditing={() => repeatPwdRef.current?.focus()}
                   />
                   <TouchableOpacity
                     onPress={() => setShowNew(v => !v)}
@@ -358,6 +345,7 @@ export default function AccountScreen() {
                 <Text style={[st.fieldLabel, { color: c.sub }]}>{tr.authPasswordRepeat}</Text>
                 <View style={st.row}>
                   <TextInput
+                    ref={repeatPwdRef}
                     style={[st.input, { color: c.text, flex: 1 }]}
                     placeholderTextColor={k.text.muted}
                     placeholder="••••••••"
@@ -428,12 +416,12 @@ export default function AccountScreen() {
                 </TouchableOpacity>
               )}
               <TouchableOpacity
-                style={[st.fieldWrap, { flexDirection: 'row', alignItems: 'center', gap: 12, opacity: switching ? 0.6 : 1 }]}
+                style={[st.fieldWrap, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}
                 onPress={handleSwitchWorkspace}
                 activeOpacity={0.82}
-                disabled={switching}
+                accessibilityRole="button"
               >
-                {switching ? <ActivityIndicator color={c.sub} /> : <IconSymbol name="arrow.triangle.2.circlepath" size={16} color={c.accent} />}
+                <IconSymbol name="arrow.triangle.2.circlepath" size={16} color={c.accent} />
                 <Text style={[st.input, { color: c.text, flex: 1 }]}>{tr.workspaceSwitchButton}</Text>
                 <IconSymbol name="chevron.right" size={16} color={c.sub} />
               </TouchableOpacity>
@@ -493,6 +481,14 @@ export default function AccountScreen() {
                     ) : (
                       <Text style={[st.btnText, { color: k.text.onAction }]}>{tr.accountDeleteAccount}</Text>
                     )}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }}
+                    onPress={() => { setShowDeletePwd(false); setDeletePwd(''); setShowDeletePwdText(false); }}
+                    disabled={deleting}
+                    accessibilityRole="button"
+                  >
+                    <Text style={{ color: c.sub, fontSize: 14, fontFamily: fontFamily.medium }}>{tr.cancel}</Text>
                   </TouchableOpacity>
                 </View>
               )}

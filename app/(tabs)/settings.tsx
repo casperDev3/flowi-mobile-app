@@ -29,7 +29,8 @@ import { useScreenView } from '@/hooks/use-screen-view';
 import { useAppMode } from '@/store/app-mode';
 import { UnsyncedOutboxError, useAuth } from '@/store/auth';
 import { useI18n } from '@/store/i18n';
-import { pullAllFromServer, pushAllToServer, useSync } from '@/store/sync-engine';
+import { loadRejected, pullAllFromServer, pushAllToServer, scanLocalOnlyRecords, useSync } from '@/store/sync-engine';
+import { CLIENT_VERSION } from '@/store/api-config';
 import { getAllScheduledNotifications } from '@/store/notifications';
 import { loadData, saveData } from '@/store/storage';
 import { ThemeOption, useTheme } from '@/store/theme-context';
@@ -66,6 +67,12 @@ type RowPress = (route?: Href) => void;
  * вимкнений модуль ховає вхід (сам екран за прямим посиланням показує
  * заглушку — ModuleGate у app/_layout.tsx).
  */
+/**
+ * SETTINGS-FOOTER: правові сторінки живуть на релізному веб-кабінеті
+ * (utils/deepLinks.ts WEB_LINK_HOSTS[0]), а не на старому Vercel-домені.
+ */
+const LEGAL_WEB_ORIGIN = 'https://app.flowi.com.ua';
+
 const TOOL_ROWS: readonly {
   route: Href;
   icon: IconSymbolName;
@@ -90,7 +97,10 @@ export default function SettingsScreen() {
   const sheetSurface = useSheetSurface();
   const tabBarInset = useTabBarInset();
   const headerScroll = useHeaderScroll();
-  const { isWide, isExpanded } = useResponsive();
+  // NS-IPAD-SET-01: розміри вікна — живі (useWindowDimensions усередині
+  // useResponsive); ними ж ключуємо масонрі й фон, щоб поворот не лишав
+  // висоти/ширини, виміряні в попередній орієнтації.
+  const { isWide, isExpanded, width: winWidth, height: winHeight } = useResponsive();
   // Тема й мова — діалогом посеред екрана на планшеті (як SheetModal), а не
   // смугою на всю ширину, притиснутою до низу.
   const wm = wideModalStyles(isWide);
@@ -160,22 +170,39 @@ export default function SettingsScreen() {
     });
   }, [logout, tr, lang]);
 
-  const handleLogout = useCallback((allDevices = false) => {
+  const handleLogout = useCallback(async (allDevices = false) => {
     // pendingCount — той самий лічильник, що й рядок «Синхронізація» нижче:
     // попереджаємо про непровштовхнуті зміни ДО підтвердження, а не лише
     // постфактум у діалозі помилки синку.
-    const message = pendingCount > 0
-      ? `${tr.workspaceSwitchOutboxWarning}\n\n${tr.logoutConfirm}`
+    // LOGOUT-WARN: outbox — не все, що зникне. Записи в карантині, записи,
+    // яких сервер не бачив жодного разу, і таймери, що йдуть, — теж.
+    const [rejected, localOnly, timers] = await Promise.all([
+      loadRejected().catch(() => []),
+      scanLocalOnlyRecords().catch(() => ({ total: 0, byCollection: [] })),
+      loadData<unknown[]>('active_timers', []).catch(() => []),
+    ]);
+    const timerCount = Array.isArray(timers) ? timers.length : 0;
+    const warnings = [
+      pendingCount > 0 ? tr.workspaceSwitchOutboxWarning : '',
+      rejected.length > 0 ? tr.uxLogoutRejected.replace('{count}', String(rejected.length)) : '',
+      localOnly.total > 0 ? tr.uxLogoutLocalOnly.replace('{count}', String(localOnly.total)) : '',
+      timerCount > 0 ? tr.uxLogoutTimers.replace('{count}', String(timerCount)) : '',
+    ].filter(Boolean);
+    const message = warnings.length > 0
+      ? `${warnings.join('\n')}\n\n${tr.logoutConfirm}`
       : tr.logoutConfirm;
     Alert.alert(
       allDevices ? (lang === 'en' ? 'Sign out all devices' : 'Вийти з усіх пристроїв') : tr.authLogout,
       message,
       [
         { text: tr.cancel, style: 'cancel' },
-        { text: tr.authLogout, style: 'destructive', onPress: () => runLogout(false, allDevices) },
+        ...(warnings.length > 0
+          ? [{ text: tr.uxLogoutOpenSync, onPress: () => router.push('/sync') }]
+          : []),
+        { text: tr.authLogout, style: 'destructive' as const, onPress: () => runLogout(false, allDevices) },
       ],
     );
-  }, [tr, runLogout, pendingCount, lang]);
+  }, [tr, runLogout, pendingCount, lang, router]);
 
   // Гейт для ручних синк-дій: потрібні онлайн-режим і акаунт.
   const guardSync = useCallback((fn: () => void | Promise<void>) => {
@@ -211,10 +238,6 @@ export default function SettingsScreen() {
       { text: tr.yes, onPress: () => void pullAllFromServer() },
     ]);
   }), [guardSync, tr]);
-
-  const handleInDevelopment = useCallback(() => {
-    Alert.alert(tr.inDevelopment, tr.inDevelopmentMsg);
-  }, [tr]);
 
   // Палітра — у useMemo: інакше кожен рендер створює новий об'єкт, і всі
   // рядки-нащадки під React.memo однаково перемальовуються.
@@ -418,6 +441,19 @@ export default function SettingsScreen() {
                 border={c.border}
                 last={false}
               />
+              {/* worksection-2way §M2: хаб «Інтеграції» — Worksection,
+                  Google Calendar, IMtechHub. */}
+              <SettingRow
+                icon="link"
+                iconColor="#0EA5E9"
+                label={tr.integrationsHub.title}
+                route={'/integrations' as Href}
+                onPress={go}
+                text={c.text}
+                sub={c.sub}
+                border={c.border}
+                last={false}
+              />
               <DisclosureRow
                 icon="arrow.up.arrow.down"
                 iconColor="#4F7CF7"
@@ -479,21 +515,15 @@ export default function SettingsScreen() {
                 border={c.border}
                 last={false}
               />
+              {/* SETTINGS-DEAD-ROWS: «Надіслати відгук» веде в той самий
+                  екран звернень (вкладка «Баги»), а «Оцінити додаток»
+                  сховано, доки немає посилання на стор. */}
               <SettingRow
                 icon="paperplane.fill"
                 iconColor="#4F7CF7"
                 label={tr.sendFeedback}
-                onPress={handleInDevelopment}
-                text={c.text}
-                sub={c.sub}
-                border={c.border}
-                last={false}
-              />
-              <SettingRow
-                icon="star.fill"
-                iconColor="#F6B93B"
-                label={tr.rateApp}
-                onPress={handleInDevelopment}
+                route={{ pathname: '/feedback', params: { kind: 'bug' } } as Href}
+                onPress={go}
                 text={c.text}
                 sub={c.sub}
                 border={c.border}
@@ -530,7 +560,7 @@ export default function SettingsScreen() {
               />
             </BentoCard>
             {/* Правові посилання — рядком-футером під карткою розділу. */}
-            <View style={st.links}>{[['privacy', lang === 'en' ? 'Privacy' : 'Приватність'], ['terms', lang === 'en' ? 'Terms' : 'Умови'], ['contact', lang === 'en' ? 'Contact' : 'Контакти']].map(([path, label]) => <TouchableOpacity key={path} accessibilityRole="link" onPress={() => void Linking.openURL(`https://flowi-web-app.vercel.app/${path}`)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: c.text }}>{label}</Text></TouchableOpacity>)}</View>
+            <View style={st.links}>{[['privacy', lang === 'en' ? 'Privacy' : 'Приватність'], ['terms', lang === 'en' ? 'Terms' : 'Умови'], ['contact', lang === 'en' ? 'Contact' : 'Контакти']].map(([path, label]) => <TouchableOpacity key={path} accessibilityRole="link" onPress={() => void Linking.openURL(`${LEGAL_WEB_ORIGIN}/${path}`)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: c.text }}>{label}</Text></TouchableOpacity>)}</View>
           </View>
         );
       case 'account':
@@ -562,11 +592,11 @@ export default function SettingsScreen() {
                   last={false}
                 />
               )}
-              <TouchableOpacity accessibilityRole="button" onPress={() => handleLogout(true)} style={st.row}>
+              <TouchableOpacity accessibilityRole="button" onPress={() => void handleLogout(true)} style={st.row}>
                 <Text style={[st.rowLabel, { color: c.text }]}>{lang === 'en' ? 'Sign out all devices' : 'Вийти з усіх пристроїв'}</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                onPress={() => handleLogout()}
+                onPress={() => void handleLogout()}
                 accessibilityRole="button"
                 accessibilityLabel={tr.authLogout}
                 style={st.row}>
@@ -604,7 +634,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <MeshBackground />
+      <MeshBackground key={`mesh-${winWidth}x${winHeight}`} />
 
       {/* Omni: глобальна шапка (☰ · дзвіник · акаунт; рядок інструментів на
           планшеті) з KPI. Верхній інсет дає ScreenHeader усередині AppHeader —
@@ -643,7 +673,7 @@ export default function SettingsScreen() {
 
           {/* 3–6. Секції: телефон — одна колонка; планшет — масонрі у дві,
               без «дірок» сітки flexWrap 48%. */}
-          <MasonryColumns items={sectionEntries} columnCount={settingsColumnCount(isWide)} columnGap={16} />
+          <MasonryColumns key={`masonry-${winWidth}`} items={sectionEntries} columnCount={settingsColumnCount(isWide)} columnGap={16} />
 
           {/* 6. Акаунт — завжди останній, на всю ширину (не в колонці масонрі). */}
           {sectionLayout.tail.map(id => (
@@ -659,7 +689,7 @@ export default function SettingsScreen() {
             />
             <Text style={[st.footerName, { color: c.text }]}>Flowi</Text>
             <View style={[st.footerBadge, { backgroundColor: glassOf(tk).surfaceSubtle }]}>
-              <Text style={{ color: c.text, fontSize: 11, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] }}>v0.0.1</Text>
+              <Text style={{ color: c.text, fontSize: 11, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] }}>v{CLIENT_VERSION}</Text>
             </View>
             <Text style={{ color: c.sub, fontSize: 12, marginLeft: 8 }}>© 2026</Text>
           </View>
@@ -745,7 +775,8 @@ export default function SettingsScreen() {
                     key={l}
                     onPress={() => { setLang(l); setShowLangModal(false); }}
                     style={[st.optionRow, i < arr.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }]}>
-                    <Text style={{ fontSize: 20 }}>{l === 'uk' ? '🇺🇦' : '🇬🇧'}</Text>
+                    {/* NS-BOTH-SET-20: емодзі-прапори з кастомним шрифтом давали «?» — код мови. */}
+                    <Text style={{ fontSize: 13, fontFamily: fontFamily.semibold, color: lang === l ? c.accent : c.sub, minWidth: 24 }}>{l.toUpperCase()}</Text>
                     <Text style={[st.optionLabel, { color: lang === l ? c.accent : c.text }]}>{LANG_LABELS[l]}</Text>
                     {lang === l && <IconSymbol name="checkmark" size={18} color={c.accent} />}
                   </TouchableOpacity>

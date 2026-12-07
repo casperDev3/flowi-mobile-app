@@ -17,6 +17,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { TxDateField } from '@/components/finance/TxDateField';
+import { dateKeyOf, parseDateKey } from '@/utils/subscriptions';
 // Omni (DS v2.2): AppHeader — це ScreenHeader + 🔔 і аватар (інсет і «Назад» дає ScreenHeader).
 import { AppHeader } from '@/components/shared/AppHeader';
 import { HeaderButton } from '@/components/shared/ScreenHeader';
@@ -106,6 +108,134 @@ const TABS = [
 const DURATION_UNITS = { hour: 'г', hourLong: 'год', minute: 'хв' };
 
 const fmtDuration = (min: number) => formatDuration(min * 60, DURATION_UNITS);
+
+// ─── Workout Log Modal (WORKOUT-LOG) ───────────────────────────────────────────
+/**
+ * Ручний запис тренування: тип, назва, тривалість, калорії, дата. Тим самим
+ * аркушем редагують наявний запис (тап по рядку) і стартують із програми
+ * (поля заповнені програмою, але нічого не пишеться, поки не натиснуть «Зберегти»).
+ */
+function WorkoutLogModal({
+  visible, draft, onSave, onClose, c,
+}: {
+  visible: boolean;
+  /** null — новий порожній запис; з id наявного — правка; без збігу id — заготовка. */
+  draft: Partial<Workout> | null;
+  onSave: (w: Workout) => void;
+  onClose: () => void;
+  c: ReturnType<typeof makeColors>;
+}) {
+  const { tr, lang } = useI18n();
+  const locale = lang === 'uk' ? 'uk-UA' : 'en-US';
+  const [type, setType] = useState<WorkoutType>('gym');
+  const [title, setTitle] = useState('');
+  const [duration, setDuration] = useState('');
+  const [calories, setCalories] = useState('');
+  const [dateKey, setDateKey] = useState(() => dateKeyOf(new Date()));
+
+  useEffect(() => {
+    if (!visible) return;
+    setType(draft?.type ?? 'gym');
+    setTitle(draft?.title ?? '');
+    setDuration(draft?.durationMin ? String(draft.durationMin) : '');
+    setCalories(draft?.calories ? String(draft.calories) : '');
+    setDateKey(dateKeyOf(draft?.date ? new Date(draft.date) : new Date()));
+  }, [visible, draft]);
+
+  const durationMin = parseInt(duration, 10);
+  const canSave = Number.isFinite(durationMin) && durationMin > 0;
+
+  const save = () => {
+    if (!canSave) return;
+    const p = parseDateKey(dateKey);
+    // День — з поля, час доби — зі старого запису (правка) або поточний.
+    const base = draft?.date ? new Date(draft.date) : new Date();
+    const at = p ? new Date(p.y, p.m - 1, p.d, base.getHours(), base.getMinutes(), base.getSeconds()) : base;
+    const cfg = WORKOUT_TYPES.find(t => t.key === type) ?? WORKOUT_TYPES[6];
+    const kcal = parseInt(calories, 10);
+    onSave({
+      ...(draft ?? {}),
+      id: draft?.id ?? Date.now().toString(),
+      type,
+      title: title.trim() || cfg.label,
+      durationMin,
+      calories: Number.isFinite(kcal) && kcal > 0 ? kcal : undefined,
+      date: at.toISOString(),
+    });
+  };
+
+  const inp = {
+    backgroundColor: c.subtle,
+    borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10, minHeight: 44,
+    color: c.text, fontSize: 15, fontFamily: fontFamily.regular,
+  } as const;
+  const isEdit = Boolean(draft?.id);
+
+  return (
+    <Modal visible={visible} animationType="fade" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: c.bg1 }}>
+        <MeshBackground />
+        <SafeAreaView style={{ flex: 1 }} edges={['top']}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, paddingBottom: 16 }}>
+            <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel={tr.close}
+              style={{ marginRight: 12, width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginLeft: -12 }}>
+              <IconSymbol name="xmark" size={18} color={c.sub} />
+            </TouchableOpacity>
+            <Text style={{ color: c.text, fontSize: 18, fontFamily: fontFamily.semibold, flex: 1 }}>
+              {isEdit ? tr.uxWorkoutEditTitle : tr.uxWorkoutLogTitle}
+            </Text>
+            <TouchableOpacity onPress={save} disabled={!canSave} accessibilityRole="button" accessibilityState={{ disabled: !canSave }}
+              style={{ backgroundColor: canSave ? c.action : c.subtle, borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 8 }}>
+              <Text style={{ color: canSave ? c.onAction : c.muted, fontFamily: fontFamily.semibold, fontSize: 14 }}>{tr.save}</Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 60 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+            <Text style={sectionLabel(c)}>{tr.uxWorkoutType}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 4 }} accessibilityRole="radiogroup">
+                {WORKOUT_TYPES.map(wt => {
+                  const on = wt.key === type;
+                  return (
+                    <TouchableOpacity key={wt.key} onPress={() => setType(wt.key)}
+                      accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={wt.label}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, minHeight: 44, borderRadius: 999, backgroundColor: on ? c.action : c.subtle }}>
+                      <IconSymbol name={wt.icon as any} size={14} color={on ? c.onAction : c.sub} />
+                      <Text style={{ color: on ? c.onAction : c.text, fontSize: 13, fontFamily: fontFamily.semibold }}>{wt.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </ScrollView>
+
+            <Text style={[sectionLabel(c), { marginTop: 16 }]}>{tr.title}</Text>
+            <TextInput style={inp} value={title} onChangeText={setTitle}
+              placeholder={(WORKOUT_TYPES.find(t => t.key === type) ?? WORKOUT_TYPES[6]).label} placeholderTextColor={c.muted} />
+
+            <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={sectionLabel(c)}>{tr.uxWorkoutDurationMin}</Text>
+                <TextInput style={inp} value={duration} onChangeText={setDuration} keyboardType="number-pad"
+                  placeholder="45" placeholderTextColor={c.muted} accessibilityLabel={tr.uxWorkoutDurationMin} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={sectionLabel(c)}>{tr.uxWorkoutCaloriesKcal}</Text>
+                <TextInput style={inp} value={calories} onChangeText={setCalories} keyboardType="number-pad"
+                  placeholder="0" placeholderTextColor={c.muted} accessibilityLabel={tr.uxWorkoutCaloriesKcal} />
+              </View>
+            </View>
+
+            <View style={{ marginTop: 16 }}>
+              <TxDateField value={dateKey} onChange={setDateKey} locale={locale} tr={tr}
+                c={{ text: c.text, sub: c.sub, border: c.border, dim: c.subtle, accent: c.coral }}
+                labelStyle={sectionLabel(c)} />
+            </View>
+          </ScrollView>
+        </SafeAreaView>
+      </View>
+    </Modal>
+  );
+}
 
 // ─── Exercise Modal ────────────────────────────────────────────────────────────
 function ExerciseModal({
@@ -615,14 +745,15 @@ function sectionLabel(c: ReturnType<typeof makeColors>) {
 
 type Colors = ReturnType<typeof makeColors>;
 
-const WorkoutRow = React.memo(function WorkoutRow({ w, c, isDark, lastInGroup, onDelete }: {
-  w: Workout; c: Colors; isDark: boolean; lastInGroup: boolean; onDelete: (id: string) => void;
+const WorkoutRow = React.memo(function WorkoutRow({ w, c, isDark, lastInGroup, onDelete, onEdit }: {
+  w: Workout; c: Colors; isDark: boolean; lastInGroup: boolean; onDelete: (w: Workout) => void; onEdit: (w: Workout) => void;
 }) {
   const { tr } = useI18n();
   const cfg = WORKOUT_TYPES.find(t => t.key === w.type) ?? WORKOUT_TYPES[6];
   return (
-    <View
-      style={{ ...c.solid, borderRadius: 16, padding: 20, marginBottom: lastInGroup ? 24 : 8, flexDirection: 'row', alignItems: 'center' }}>
+    <TouchableOpacity activeOpacity={0.8} onPress={() => onEdit(w)}
+      accessibilityRole="button" accessibilityLabel={`${tr.edit}: ${w.title}`}
+      style={{ ...c.solid, borderRadius: 16, padding: 20, paddingRight: 8, marginBottom: lastInGroup ? 24 : 8, flexDirection: 'row', alignItems: 'center' }}>
       <View style={{ width: 40, height: 40, borderRadius: 999, backgroundColor: c.coralTint, alignItems: 'center', justifyContent: 'center', marginRight: 12 }}>
         <IconSymbol name={cfg.icon as any} size={16} color={c.coral} />
       </View>
@@ -633,11 +764,12 @@ const WorkoutRow = React.memo(function WorkoutRow({ w, c, isDark, lastInGroup, o
           {w.groupId ? ` · ${tr.tgGroupBadge}` : ''}
         </Text>
       </View>
-      <TouchableOpacity onPress={() => onDelete(w.id)} accessibilityRole="button" accessibilityLabel={`${tr.delete}: ${w.title}`}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-        <IconSymbol name="xmark" size={14} color={c.sub} />
+      {/* WORKOUT-DELETE: 44×44 кошик + підтвердження (у deleteWorkout). */}
+      <TouchableOpacity onPress={() => onDelete(w)} accessibilityRole="button" accessibilityLabel={`${tr.delete}: ${w.title}`}
+        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <IconSymbol name="trash" size={16} color={c.sub} />
       </TouchableOpacity>
-    </View>
+    </TouchableOpacity>
   );
 });
 
@@ -680,12 +812,17 @@ const ExerciseRow = React.memo(function ExerciseRow({ ex, c, isDark, onEdit, onD
 const ProgramShortcut = React.memo(function ProgramShortcut({ prog, exercises, c, onStart }: {
   prog: WorkoutProgram; exercises: Exercise[]; c: Colors; onStart: (p: WorkoutProgram) => void;
 }) {
+  const { tr } = useI18n();
   const progExs = exercises.filter(e => prog.exerciseIds.includes(e.id));
+  const empty = progExs.length === 0;
   return (
     <TouchableOpacity
       onPress={() => onStart(prog)}
+      disabled={empty}
+      accessibilityState={{ disabled: empty }}
       activeOpacity={0.75}
       style={{
+        opacity: empty ? 0.55 : 1,
         flexDirection: 'row', alignItems: 'center',
         padding: 16, borderRadius: 16, marginBottom: 8,
         backgroundColor: c.nested,
@@ -698,11 +835,11 @@ const ProgramShortcut = React.memo(function ProgramShortcut({ prog, exercises, c
         <Text style={{ color: c.sub, fontSize: 12 }}>
           {progExs.length > 0
             ? progExs.slice(0, 3).map(e => e.name).join(', ') + (progExs.length > 3 ? ` +${progExs.length - 3}` : '')
-            : `${prog.exerciseIds.length} вправ`}
+            : tr.uxWorkoutProgramEmpty}
         </Text>
       </View>
-      <View style={{ backgroundColor: c.action, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 }}>
-        <Text style={{ color: c.onAction, fontSize: 13, fontFamily: fontFamily.semibold }}>Старт</Text>
+      <View style={{ backgroundColor: empty ? c.subtle : c.action, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 }}>
+        <Text style={{ color: empty ? c.muted : c.onAction, fontSize: 13, fontFamily: fontFamily.semibold }}>Старт</Text>
       </View>
     </TouchableOpacity>
   );
@@ -760,10 +897,16 @@ const ProgramCard = React.memo(function ProgramCard({ prog, exercises, c, isDark
           </View>
         )}
 
+        {progExs.length === 0 ? (
+          <Text style={{ color: c.sub, fontSize: 12, marginTop: 12 }}>{tr.uxWorkoutProgramEmpty}</Text>
+        ) : null}
         <TouchableOpacity
           onPress={() => onStart(prog)}
-          style={{ marginTop: 16, minHeight: 44, justifyContent: 'center', padding: 10, borderRadius: 999, backgroundColor: c.action, alignItems: 'center' }}>
-          <Text style={{ color: c.onAction, fontSize: 14, fontFamily: fontFamily.semibold }}>Розпочати тренування</Text>
+          disabled={progExs.length === 0}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: progExs.length === 0 }}
+          style={{ marginTop: 16, minHeight: 44, justifyContent: 'center', padding: 10, borderRadius: 999, backgroundColor: progExs.length === 0 ? c.subtle : c.action, alignItems: 'center' }}>
+          <Text style={{ color: progExs.length === 0 ? c.muted : c.onAction, fontSize: 14, fontFamily: fontFamily.semibold }}>Розпочати тренування</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -820,6 +963,9 @@ export default function WorkoutsScreen() {
   const [editingEx, setEditingEx] = useState<Exercise | null>(null);
   const [showProgModal, setShowProgModal] = useState(false);
   const [editingProg, setEditingProg] = useState<WorkoutProgram | null>(null);
+  // WORKOUT-LOG: аркуш запису тренування (новий / правка / заготовка з програми).
+  const [showLog, setShowLog] = useState(false);
+  const [logDraft, setLogDraft] = useState<Partial<Workout> | null>(null);
 
   /**
    * ERR-01. Три колекції читаються разом, тож і невдача спільна: досить
@@ -1001,22 +1147,30 @@ export default function WorkoutsScreen() {
     ]);
   }, []);
 
-  const deleteWorkout = useCallback((id: string) => {
-    setWorkouts(p => p.filter(x => x.id !== id));
-  }, []);
+  const deleteWorkout = useCallback((w: Workout) => {
+    Alert.alert(tr.uxWorkoutDeleteTitle, w.title, [
+      { text: tr.cancel, style: 'cancel' },
+      { text: tr.delete, style: 'destructive', onPress: () => setWorkouts(p => p.filter(x => x.id !== w.id)) },
+    ]);
+  }, [tr]);
 
-  const startFromProgram = useCallback((prog: WorkoutProgram) => {
-    setWorkouts(p => [{
-      id: Date.now().toString(),
-      type: 'gym', title: prog.name, durationMin: 45,
-      date: new Date().toISOString(), programId: prog.id,
-    }, ...p]);
+  const openNewWorkout = useCallback(() => { setLogDraft(null); setShowLog(true); }, []);
+  const editWorkout = useCallback((w: Workout) => { setLogDraft(w); setShowLog(true); }, []);
+  const saveWorkout = useCallback((w: Workout) => {
+    setWorkouts(p => (p.some(x => x.id === w.id) ? p.map(x => (x.id === w.id ? w : x)) : [w, ...p]));
+    setShowLog(false); setLogDraft(null);
     setTab('workouts');
   }, []);
 
+  // WORKOUT-LOG: старт із програми лише заповнює форму — нічого не пишемо без «Зберегти».
+  const startFromProgram = useCallback((prog: WorkoutProgram) => {
+    if (!prog.exerciseIds.some(id => exercises.some(e => e.id === id))) return;
+    setLogDraft({ type: 'gym', title: prog.name, durationMin: 45, programId: prog.id });
+    setShowLog(true);
+  }, [exercises]);
+
   const openNewExercise = useCallback(() => { setEditingEx(null); setShowExModal(true); }, []);
   const openNewProgram = useCallback(() => { setEditingProg(null); setShowProgModal(true); }, []);
-  const goToPrograms = useCallback(() => setTab('programs'), []);
   const gridCols = isWide && tab !== 'workouts' ? (screenWidth >= 900 ? 3 : 2) : 1;
 
   // Пласкі рядки для FlatList: заголовок дня і картки одного дня йдуть
@@ -1042,7 +1196,7 @@ export default function WorkoutsScreen() {
           </Text>
         );
       case 'workout':
-        return <WorkoutRow w={item.w} c={c} isDark={isDark} lastInGroup={item.lastInGroup} onDelete={deleteWorkout} />;
+        return <WorkoutRow w={item.w} c={c} isDark={isDark} lastInGroup={item.lastInGroup} onDelete={deleteWorkout} onEdit={editWorkout} />;
       case 'exercise':
         return gridCell(gridCols, <ExerciseRow ex={item.ex} c={c} isDark={isDark} onEdit={editExercise} onDelete={deleteExercise} />);
       case 'program':
@@ -1051,7 +1205,7 @@ export default function WorkoutsScreen() {
             onEdit={editProgram} onDelete={deleteProgram} onStart={startFromProgram} />
         ));
     }
-  }, [c, isDark, exercises, deleteWorkout, editExercise, deleteExercise, editProgram, deleteProgram, startFromProgram, gridCols]);
+  }, [c, isDark, exercises, deleteWorkout, editWorkout, editExercise, deleteExercise, editProgram, deleteProgram, startFromProgram, gridCols]);
 
   const listHeader = useMemo(() => {
     if (tab === 'exercises') {
@@ -1131,10 +1285,7 @@ export default function WorkoutsScreen() {
         </View>
       );
     }
-    // Тренування додаються лише зі збереженої програми. Якщо жодної програми
-    // ще немає, порожній екран був глухим кутом: підказка «додай вище»
-    // вказувала на порожнє місце. Тому тут — прямий перехід до програм.
-    const hasPrograms = programs.length > 0;
+    // WORKOUT-LOG: тренування записується й без програми — CTA веде у форму.
     return (
       <View style={{ alignItems: 'center', paddingVertical: 40 }}>
         <View style={{ width: 56, height: 56, borderRadius: 999, backgroundColor: c.coralTint, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
@@ -1142,23 +1293,21 @@ export default function WorkoutsScreen() {
         </View>
         <Text style={{ color: c.text, fontSize: 16, fontFamily: fontFamily.semibold, marginBottom: 6 }}>Немає тренувань</Text>
         <Text style={{ color: c.sub, fontSize: 13, textAlign: 'center' }}>
-          {hasPrograms ? 'Додай перше тренування вище' : 'Створи програму — і тренування зʼявляться тут'}
+          {tr.uxWorkoutEmptyHint}
         </Text>
-        {!hasPrograms && (
-          <TouchableOpacity
-            onPress={goToPrograms}
+        <TouchableOpacity
+            onPress={openNewWorkout}
             style={{
               marginTop: 16, flexDirection: 'row', alignItems: 'center', gap: 8,
               paddingHorizontal: 20, paddingVertical: 12, minHeight: 44, borderRadius: 999,
               backgroundColor: c.action,
             }}>
             <IconSymbol name="plus" size={16} color={c.onAction} />
-            <Text style={{ color: c.onAction, fontSize: 14, fontFamily: fontFamily.semibold }}>Нова програма</Text>
+            <Text style={{ color: c.onAction, fontSize: 14, fontFamily: fontFamily.semibold }}>{tr.uxWorkoutLogTitle}</Text>
           </TouchableOpacity>
-        )}
       </View>
     );
-  }, [tab, c, programs.length, goToPrograms]);
+  }, [tab, c, openNewWorkout, tr]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -1189,6 +1338,20 @@ export default function WorkoutsScreen() {
             ) : undefined}
             actions={
               <>
+                {/* NAT-IPAD-HEALTH-09: на планшеті ScreenHeader ховає «Назад» (розділ —
+                    із сайдбара), але сюди приходять із вкладки «Активність» — даємо вихід. */}
+                {isWide ? (
+                  <HeaderButton
+                    onPress={() => (router.canGoBack() ? router.back() : router.push('/(tabs)/health?tab=activity' as Href))}
+                    accessibilityLabel={tr.back}>
+                    <IconSymbol name="chevron.left" size={18} color={c.text} />
+                  </HeaderButton>
+                ) : null}
+                <HeaderButton
+                  onPress={openNewWorkout}
+                  accessibilityLabel={tr.uxWorkoutLogTitle}>
+                  <IconSymbol name="plus" size={18} color={c.text} />
+                </HeaderButton>
                 {/* Групи тренувань (training-module.md §10.1): вхід у модуль груп. */}
                 <HeaderButton
                   onPress={() => router.push('/training' as Href)}
@@ -1261,6 +1424,13 @@ export default function WorkoutsScreen() {
         />
       </SafeAreaView>
 
+      <WorkoutLogModal
+        visible={showLog}
+        draft={logDraft}
+        onSave={saveWorkout}
+        onClose={() => { setShowLog(false); setLogDraft(null); }}
+        c={c}
+      />
       <ExerciseModal
         visible={showExModal}
         exercise={editingEx}

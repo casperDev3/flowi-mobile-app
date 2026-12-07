@@ -24,6 +24,9 @@ import { Atlas } from '@/constants/atlas';
 import { fontFamily, radius } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useI18n } from '@/store/i18n';
+import { WsLocalOnlySwitch } from '@/components/tasks/WsLocalOnlySwitch';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { localOnlyCreateFields, localOnlyToggleState } from '@/utils/wsTask';
 import {
   noteToMeetingDraft,
   noteToTaskDraft,
@@ -103,6 +106,12 @@ export function NoteConvertSheet({ visible, onClose, mode, note, isDark: isDarkP
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(visible);
+  // C4: задача в дзеркальному WS-проєкті — той самий вибір «Лише в Flowi»,
+  // що й у формі задачі. id користувача — з кешу сесії (без store/auth).
+  const integrations = useProjectIntegrations();
+  const [me, setMe] = useState<string | null>(null);
+  const [localOnly, setLocalOnly] = useState(false);
+  useEffect(() => { if (visible) void readAuthUserId().then(setMe).catch(() => setMe(null)); }, [visible]);
   const result = useRef<NoteConvertResult | null>(null);
   const lock = useRef(false);
 
@@ -117,12 +126,13 @@ export function NoteConvertSheet({ visible, onClose, mode, note, isDark: isDarkP
     setError(''); setBusy(false);
     setTitle(mode === 'task' ? taskPreview?.title ?? '' : meetingPreview?.title ?? '');
     setProjectId(note.projectId ?? null);
-    setDeadline('none'); setPriority(null);
+    setDeadline('none'); setPriority(null); setLocalOnly(false);
     setDate(meetingPreview?.date ?? ''); setTime(meetingPreview?.time ?? ''); setDuration(meetingPreview?.durationMinutes ?? 30);
   }, [visible, note, mode, taskPreview, meetingPreview]);
 
   // Проєкт нотатки, куди писати не можна (глядач, архів) — пропонуємо «Особисті».
   const chosen = projectId && projects.some(project => project.id === projectId) ? projectId : null;
+  const wsToggle = mode === 'task' ? localOnlyToggleState(chosen, integrations, me) : { visible: false, forced: false };
 
   const create = async () => {
     if (!note || lock.current) return;
@@ -134,6 +144,7 @@ export function NoteConvertSheet({ visible, onClose, mode, note, isDark: isDarkP
         const userId = chosen ? await readAuthUserId() : null;
         const created = await createTaskFromNote(note, {
           projectId: chosen, title, deadline: deadlineIso(deadline), priorityLevel: priority, userId,
+          ...localOnlyCreateFields(chosen, integrations, userId ?? me, localOnly),
         });
         result.current = { kind: 'task', id: created.task.id, projectId: created.task.projectId, title: created.task.title, note: created.note };
       } else {
@@ -203,6 +214,17 @@ export function NoteConvertSheet({ visible, onClose, mode, note, isDark: isDarkP
 
           {mode === 'task' ? (
             <>
+              {wsToggle.visible ? (
+                <WsLocalOnlySwitch
+                  testID="notes-convert-local-only"
+                  forced={wsToggle.forced}
+                  value={localOnly}
+                  onChange={setLocalOnly}
+                  colors={{ text: c.text, sub: c.sub }}
+                  label={tr.integrationsHub.wsLocalOnly}
+                  hint={wsToggle.forced ? tr.integrationsHub.wsCreateLocalForced : localOnly ? tr.integrationsHub.wsLocalOnlyFixed : tr.integrationsHub.wsCreateToWs}
+                />
+              ) : null}
               {label(tr.deadline)}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.chips}>
                 {chip('notes-convert-deadline-none', tr.notesConvertNoDeadline, deadline === 'none', () => setDeadline('none'))}

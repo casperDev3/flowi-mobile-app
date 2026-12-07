@@ -2,8 +2,9 @@
  * app/open-link.tsx — ЄДИНИЙ споживач наміру deep link (rc1, S3-03,
  * docs/release-rc1/deeplinks.md).
  *
- * Сюди веде `app/+native-intent.tsx` (посилання кабінету `/app/**` і форми
- * реєстру сервера), `login.tsx` після входу і `DeepLinkIntentResume`
+ * Сюди веде `app/+native-intent.tsx` (посилання кабінету — голі `/tasks`,
+ * `/p/<id>/…`, `/` і легасі `/app/**` — та форми реєстру сервера; розбір —
+ * utils/deepLinks.ts), `login.tsx` після входу і `DeepLinkIntentResume`
  * (app/_layout.tsx) після реєстрації. `AuthGate` пускає сюди лише з
  * workspace і сесією — гостя він сам відводить на вхід, а намір лишається в
  * store/deep-link-intent.ts.

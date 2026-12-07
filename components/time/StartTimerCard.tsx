@@ -93,7 +93,12 @@ const s = StyleSheet.create({
   card: { borderRadius: radius.cardCompact, padding: space.cardPaddingCompact },
   head: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   title: { ...dsType.h2 },
-  input: { borderRadius: radius.pill, paddingHorizontal: space[4], minHeight: touchTarget, fontSize: 14, fontFamily: fontFamily.regular, marginBottom: 4 },
+  // NAT-IPAD-TIME-02: фіксована висота + нульові вертикальні поля — інакше на iPad
+  // плейсхолдер звисав нижче середини поля (minHeight і власний line-height шрифту).
+  input: {
+    borderRadius: radius.pill, paddingHorizontal: space[4], height: touchTarget, paddingVertical: 0,
+    fontSize: 14, fontFamily: fontFamily.regular, textAlignVertical: 'center', marginBottom: 4,
+  },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingVertical: 4 },
   play: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   projectLine: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },

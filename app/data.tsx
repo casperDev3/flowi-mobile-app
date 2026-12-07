@@ -26,6 +26,8 @@ import { loadData, notifyStorageChanged, saveData } from '@/store/storage';
 import { SYNC_ARRAY_KEYS, saveSynced } from '@/store/synced-storage';
 import { useContentWidth } from '@/hooks/use-content-width';
 import { useI18n } from '@/store/i18n';
+import { useAuth } from '@/store/auth';
+import { useSync } from '@/store/sync-engine';
 import { localDateKey } from '@/utils/dateUtils';
 import { glassStyles } from '@/components/finance/finPalette';
 import { BentoCard, BentoGrid, KpiCounter, MeshBackground, PageHeader } from '@/components/ds';
@@ -126,6 +128,38 @@ function formatBackupTime(date: Date | null): string {
 
 type Counts = Record<string, number>;
 
+/**
+ * Файловий JSON-експорт усіх даних пристрою (той самий формат, що читає
+ * «Завантажити дані»). Винесено, щоб ним користувався й екран
+ * «Потрібне оновлення» (ST-UPD-01): там незасинхронізоване інакше не врятувати.
+ * Повертає false, якщо системного «Поділитися» немає й файл лише збережено.
+ */
+export async function exportAllDataJson(): Promise<boolean> {
+  const results = await Promise.all(ALL_KEYS.map(k => loadData(k.key, [])));
+  const categories = await loadData<object>('categories', {});
+  const payload: Record<string, unknown> = {
+    version: '2.0',
+    exportedAt: new Date().toISOString(),
+  };
+  ALL_KEYS.forEach((k, i) => { payload[EXPORT_KEY_MAP[k.key]] = results[i]; });
+  const extra = await Promise.all(EXPORT_ONLY_KEYS.map(key => loadData(key, [])));
+  EXPORT_ONLY_KEYS.forEach((key, i) => { payload[EXPORT_KEY_MAP[key]] = extra[i]; });
+  payload['categories'] = categories;
+
+  const dateStr = localDateKey(new Date()); // локальна доба, не UTC
+  const fileName = `flowi-export-${dateStr}.json`;
+  const file = new File(Paths.document, fileName);
+  file.create({ overwrite: true });
+  file.write(JSON.stringify(payload, null, 2));
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (canShare) {
+    await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Зберегти дані Flowi' });
+    return true;
+  }
+  return false;
+}
+
 export default function DataScreen() {
   const { tr } = useI18n();
   const contentWidth = useContentWidth();
@@ -182,29 +216,8 @@ export default function DataScreen() {
     if (exporting) return;
     setExporting(true);
     try {
-      const results = await Promise.all(ALL_KEYS.map(k => loadData(k.key, [])));
-      const categories = await loadData<object>('categories', {});
-      const payload: Record<string, unknown> = {
-        version: '2.0',
-        exportedAt: new Date().toISOString(),
-      };
-      ALL_KEYS.forEach((k, i) => { payload[EXPORT_KEY_MAP[k.key]] = results[i]; });
-      const extra = await Promise.all(EXPORT_ONLY_KEYS.map(key => loadData(key, [])));
-      EXPORT_ONLY_KEYS.forEach((key, i) => { payload[EXPORT_KEY_MAP[key]] = extra[i]; });
-      payload['categories'] = categories;
-
-      const dateStr = localDateKey(new Date()); // локальна доба, не UTC
-      const fileName = `flowi-export-${dateStr}.json`;
-      const file = new File(Paths.document, fileName);
-      file.create({ overwrite: true });
-      file.write(JSON.stringify(payload, null, 2));
-
-      const canShare = await Sharing.isAvailableAsync();
-      if (canShare) {
-        await Sharing.shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json', dialogTitle: 'Зберегти дані Flowi' });
-      } else {
-        Alert.alert('Готово', 'Файл збережено у Documents.');
-      }
+      const shared = await exportAllDataJson();
+      if (!shared) Alert.alert('Готово', 'Файл збережено у Documents.');
     } catch {
       Alert.alert('Помилка', 'Не вдалося експортувати дані.');
     } finally {
@@ -377,21 +390,32 @@ export default function DataScreen() {
     }
   }, [restoring, getLastBackupUri, loadCounts, router]);
 
+  // ST-DATA-01: очищення стосується лише цього пристрою. Для входу в акаунт
+  // дані лишаються у workspace і повернуться синком; втрачається лише те, що
+  // ще в черзі (outbox) — про це попереджаємо з лічильником.
+  const { status: authStatus } = useAuth();
+  const { pendingCount } = useSync();
+  const authed = authStatus === 'authed';
   const handleClear = useCallback(() =>
     Alert.alert(
-      'Очистити всі дані?',
-      'Цю дію неможливо скасувати. Всі записи будуть видалені.\nАкаунт і налаштування залишаться.',
+      tr.uxDataClearTitle,
       [
-        { text: 'Скасувати', style: 'cancel' },
+        authed ? tr.uxDataClearMsg : tr.uxDataClearGuestMsg,
+        pendingCount > 0 ? tr.uxDataClearPendingMsg.replace('{count}', String(pendingCount)) : '',
+      ].filter(Boolean).join('\n\n'),
+      [
+        { text: tr.cancel, style: 'cancel' },
         {
-          text: 'Продовжити', style: 'destructive',
+          text: tr.uxDataClearContinue, style: 'destructive',
           onPress: () => Alert.alert(
-            'Останнє підтвердження',
-            'Ви впевнені? Після очищення відновлення даних неможливе.\nАкаунт і налаштування залишаться без змін.',
+            tr.uxDataClearConfirmTitle,
+            pendingCount > 0
+              ? tr.uxDataClearPendingMsg.replace('{count}', String(pendingCount))
+              : authed ? tr.uxDataClearConfirmMsg : tr.uxDataClearGuestMsg,
             [
-              { text: 'Скасувати', style: 'cancel' },
+              { text: tr.cancel, style: 'cancel' },
               {
-                text: 'Видалити все', style: 'destructive',
+                text: tr.uxDataClearAction, style: 'destructive',
                 onPress: async () => {
                   // Remove all BACKUP_KEYS data + service/sync keys
                   const cleared = [
@@ -409,14 +433,14 @@ export default function DataScreen() {
                   const empty: Counts = {};
                   ALL_KEYS.forEach(k => { empty[k.key] = 0; });
                   setCounts(empty);
-                  Alert.alert('Готово', 'Всі дані видалено. Акаунт і налаштування збережено.\nПерезапустіть додаток.');
+                  Alert.alert(tr.uxDataClearDoneTitle, authed ? tr.uxDataClearDoneMsg : tr.uxDataClearDoneGuestMsg);
                 },
               },
             ],
           ),
         },
       ],
-    ), []);
+    ), [tr, authed, pendingCount]);
 
   const totalItems = Object.values(counts).reduce((s, v) => s + v, 0);
   const { isCompact } = useResponsive();
@@ -570,7 +594,7 @@ export default function DataScreen() {
             <View style={[st.dangerHint, { backgroundColor: c.danger + '12' }]}>
               <IconSymbol name="exclamationmark.triangle.fill" size={14} color={t.accent.coral} />
               <Text style={{ ...dsType.caption, color: c.text, marginLeft: 8, flex: 1, lineHeight: 17 }}>
-                Після очищення відновлення даних неможливе. Спочатку зробіть вивантаження.
+                {authed ? tr.uxDataClearHint : tr.uxDataClearGuestMsg}
               </Text>
             </View>
             <TouchableOpacity onPress={handleClear} style={[st.row, { paddingTop: 12 }]}>
@@ -578,8 +602,8 @@ export default function DataScreen() {
                 <IconSymbol name="trash.fill" size={16} color={c.danger} />
               </View>
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={{ color: c.danger, fontSize: 14, fontFamily: fontFamily.semibold }}>Очистити всі дані</Text>
-                <Text style={{ color: c.sub, fontSize: 12, marginTop: 2 }}>Видалити всі записи без можливості відновлення</Text>
+                <Text style={{ color: c.danger, fontSize: 14, fontFamily: fontFamily.semibold }}>{tr.uxDataClearRow}</Text>
+                <Text style={{ color: c.sub, fontSize: 12, marginTop: 2 }}>{authed ? tr.uxDataClearRowSub : tr.uxDataClearGuestRowSub}</Text>
               </View>
               <IconSymbol name="chevron.right" size={16} color={c.sub} />
             </TouchableOpacity>

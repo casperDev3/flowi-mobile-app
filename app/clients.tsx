@@ -9,7 +9,7 @@
  */
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { ClientFormSheet } from '@/components/clients/ClientFormSheet';
 import { BentoCard, EmptyState, GlassScreen } from '@/components/ds';
@@ -83,6 +83,14 @@ export default function ClientsScreen() {
     [clients, query, filter, lang],
   );
 
+  // «Усі» навмисно без архіву — тож у порожньому результаті підказуємо,
+  // скільки збігів лежить в архіві (ST-CLIENTS-05).
+  const archivedMatches = useMemo(
+    () => (filter === 'archived' ? 0 : filterClients(clients, query, 'archived').length),
+    [clients, query, filter],
+  );
+  const resetFilters = useCallback(() => { setQuery(''); setFilter('all'); }, []);
+
   const onRefresh = useCallback(() => {
     setRefreshing(true);
     Promise.all([reload(), loadProjects()]).finally(() => setRefreshing(false));
@@ -149,7 +157,14 @@ export default function ClientsScreen() {
   let body: React.ReactNode;
   if (failed) {
     body = <EmptyState icon="exclamationmark.triangle" title={cu.loadFailed} actionLabel={tr.loadErrorRetry} onAction={() => { void reload(); }} />;
-  } else if (loaded && clients.length === 0) {
+  } else if (!loaded) {
+    // Поки клієнти читаються — спінер, а не порожній екран.
+    body = (
+      <View style={{ paddingVertical: 48, alignItems: 'center' }} accessibilityLabel={tr.loading} testID="clients-loading">
+        <ActivityIndicator color={t.text.secondary} />
+      </View>
+    );
+  } else if (clients.length === 0) {
     body = (
       <EmptyState
         icon="person.crop.rectangle.stack"
@@ -160,8 +175,25 @@ export default function ClientsScreen() {
         actionTestID="clients-empty-create"
       />
     );
-  } else if (loaded && visible.length === 0) {
-    body = <EmptyState icon="magnifyingglass" title={cu.noMatch} />;
+  } else if (visible.length === 0) {
+    body = archivedMatches > 0 ? (
+      <EmptyState
+        icon="magnifyingglass"
+        title={cu.noMatch}
+        caption={tr.uxClientsArchivedMatches.replace('{n}', String(archivedMatches))}
+        actionLabel={cu.filterArchived}
+        onAction={() => setFilter('archived')}
+        actionTestID="clients-show-archived"
+      />
+    ) : (
+      <EmptyState
+        icon="magnifyingglass"
+        title={cu.noMatch}
+        actionLabel={tr.resetAllFilters}
+        onAction={resetFilters}
+        actionTestID="clients-reset-filters"
+      />
+    );
   } else {
     body = <View style={{ gap: 8 }}>{visible.map(renderRow)}</View>;
   }

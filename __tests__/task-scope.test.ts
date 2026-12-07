@@ -55,12 +55,13 @@ describe('applyTaskScope + лічильники перемикача', () => {
   test('кожен режим дає свій набір', () => {
     expect(ids(applyTaskScope(TASKS, { ...Q, scope: 'today' }, COLUMNS, NOW, NOW))).toEqual(['overdue', 'today']);
     expect(ids(applyTaskScope(TASKS, { ...Q, scope: 'week' }, COLUMNS, NOW, NOW))).toEqual(['in3', 'in7', 'overdue', 'today']);
-    expect(ids(applyTaskScope(TASKS, { ...Q, scope: 'all' }, COLUMNS, NOW, NOW))).toEqual(['in3', 'in7', 'in8', 'overdue', 'today']);
+    // «Всі» — справді всі, і без дедлайну теж (NAT-IPAD-TASKS-04).
+    expect(ids(applyTaskScope(TASKS, { ...Q, scope: 'all' }, COLUMNS, NOW, NOW))).toEqual(['in3', 'in7', 'in8', 'overdue', 'today', 'undated', 'undated-2']);
     expect(ids(applyTaskScope(TASKS, { ...Q, scope: 'all', noDeadline: true }, COLUMNS, NOW, NOW))).toEqual(['undated', 'undated-2']);
   });
 
   test('числа на кнопках дорівнюють довжині списку в кожному режимі', () => {
-    expect(taskScopeCounts(TASKS, Q, COLUMNS, NOW, NOW)).toEqual({ today: 2, week: 4, all: 5, noDeadline: 2 });
+    expect(taskScopeCounts(TASKS, Q, COLUMNS, NOW, NOW)).toEqual({ today: 2, week: 4, all: 7, noDeadline: 2 });
   });
 
   test('статусні групи в режимі «Тиждень» не відсіюють тижневе повторно (друга копія правила)', () => {

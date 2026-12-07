@@ -187,8 +187,34 @@ export function applyTaskScope<T extends ListViewTask>(
     // Скоуп відсіює тут, а не в побудові секцій, і для ВСІХ сортувань
     // однаково — інакше порожній режим лишався б без порожнього стану.
     if (q.scope === 'today') return isTodayTask(t, columns, today);
+    // «Всі» — справді всі: і з дедлайном, і без (NAT-IPAD-TASKS-04). Раніше
+    // «Всі» мовчки лишало поза списком задачі без дедлайну, і їх було видно
+    // лише в окремому «Без дедлайну». Сам «Без дедлайну» — як і був.
+    if (q.scope === 'all' && !q.noDeadline) return true;
     return inTaskScope(t, columns, q.scope, { noDeadline: q.noDeadline }, today);
   });
+}
+
+/**
+ * Скільки МОЇХ незавершених завдань на сьогодні — одне число для «Сьогодні»
+ * (KPI і бейдж картки) та шапки «Завдань» (TODAY-COUNTS). Правило те саме, що
+ * будує список дня (isTodayTask: у роботі / на перевірці, прострочені, з
+ * дедлайном сьогодні) і лічильник перемикача «Сьогодні» без фільтрів.
+ */
+export function myTodayActiveCount<T extends ListViewTask>(
+  tasks: readonly T[],
+  columns: TaskStatusColumn[],
+  today: Date,
+  myUserId?: string | null,
+  projectRoles?: Readonly<Record<string, string>>,
+): number {
+  let n = 0;
+  for (const t of tasks) {
+    if (t.status === 'done') continue;
+    if (myUserId !== undefined && !isMyTask(t, myUserId, projectRoles)) continue;
+    if (isTodayTask(t, columns, today)) n++;
+  }
+  return n;
 }
 
 /** Скільки завдань у кожному режимі перемикача — лічильники на кнопках. */
@@ -200,7 +226,7 @@ export function taskScopeCounts<T extends ListViewTask>(
   now: Date = new Date(),
 ): { today: number; week: number; all: number; noDeadline: number } {
   // Лише НЕзавершене — як лічильники вебу (activeScopeVisible у
-  // app/app/tasks/page.tsx): свіжо закриті домішуються в список заради групи
+  // app/(cabinet)/tasks/page.tsx): свіжо закриті домішуються в список заради групи
   // «Готово», але роботою на кнопці перемикача не є.
   const active = filteredAll.filter(t => t.status !== 'done');
   const count = (scope: TaskListScope, noDeadline = false) =>

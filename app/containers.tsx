@@ -31,7 +31,7 @@ import { ZoneLayout, ZoneSkeleton, zoneWidths } from '@/components/layout-zones'
 import { useZoneState } from '@/hooks/use-zone-state';
 // Omni (DS v2.2): шапка — AppHeader поверх ScreenHeader (інсет, «Назад», 🔔, аватар).
 import { AppHeader } from '@/components/shared/AppHeader';
-import { HeaderButton } from '@/components/shared/ScreenHeader';
+import { HeaderButton, useHeaderLead } from '@/components/shared/ScreenHeader';
 import { EmptyState, FilterBar, FilterSearch, KpiCounter, MeshBackground, Segmented, SectionTabs, useFiltersV25 } from '@/components/ds';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { fontFamily, radius, shadow, type as dsType } from '@/constants/theme';
@@ -233,14 +233,13 @@ export default function ContainersScreen() {
   }, [data.containers, data.items, data.places, search, showDiscarded, openCounts, placeFilter, treeColumn, selectedPlace]);
 
   /**
-   * Тап по знайденому. Телефон: деталь перекриває список — пошук чиститься.
-   * Широкий екран: пошук ЛИШАЄТЬСЯ, праворуч відкривається коробка — так
-   * результати можна перебирати, не набираючи запит заново.
+   * Тап по знайденому. Пошук ЛИШАЄТЬСЯ і на телефоні, і на широкому екрані:
+   * після закриття коробки людина повертається до тих самих результатів і
+   * може перебирати їх, не набираючи запит заново (ST-FIN-22).
    */
   const openSearchHit = useCallback((id: string) => {
-    if (!detailInPanel) setSearch('');
     openBox(id);
-  }, [detailInPanel, openBox]);
+  }, [openBox]);
 
   // ── Дії ───────────────────────────────────────────────────────────────
   const confirmDeleteContainer = useCallback((box: Container) => {
@@ -422,6 +421,24 @@ export default function ContainersScreen() {
     { key: 'places' as const, label: tr.ctrViewPlaces, icon: 'folder' as const },
   ];
   const ready = data.status === 'ready';
+  /**
+   * NAT-IPAD-FIN-04. «Контейнери» — пункт сайдбара, тож на планшеті
+   * ScreenHeader ховає «Назад» (headerLead → 'none'). Але сюди й пушать
+   * (Налаштування, «Сьогодні», QR) — без стрілки шлях назад зникав. Тоді
+   * над заголовком — власний «‹ Назад» на 44pt.
+   */
+  const headerLead = useHeaderLead({ hasBack: true });
+  const wideBack = headerLead !== 'back' && router.canGoBack() ? (
+    <TouchableOpacity
+      onPress={() => router.back()}
+      accessibilityRole="button"
+      accessibilityLabel={tr.back}
+      testID="containers-wide-back"
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start', paddingRight: 12 }}>
+      <IconSymbol name="chevron.left" size={16} color={c.sub} />
+      <Text style={{ color: c.sub, fontSize: 14, fontFamily: fontFamily.medium }}>{tr.back}</Text>
+    </TouchableOpacity>
+  ) : undefined;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg1 }}>
@@ -436,6 +453,7 @@ export default function ContainersScreen() {
         <View style={{ flex: 1 }}>
           <AppHeader
             title={tr.containers}
+            eyebrow={wideBack}
             paddingBottom={14}
             back={{
               onPress: () => router.back(),

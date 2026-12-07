@@ -34,6 +34,13 @@ export function taskDetailTabs(showTeam: boolean): TaskDetailTab[] {
 export interface TaskDetailHeaderProps {
   title: string;
   externalSource?: {provider:string;url?:string};
+  /** Підпис посилання на джерело замість типового (WS-дзеркало: «Відкрити в WS»). */
+  externalLabel?: string;
+  /**
+   * Над назвою, під посиланням на джерело: бейдж WS (WsTaskBadge) і плашка
+   * «Лише перегляд — профіль не зіставлено з WS» (worksection-2way §D3).
+   */
+  banner?: React.ReactNode;
   /** Що стоїть перед назвою — напр. позначка «виконано». */
   leading?: React.ReactNode;
   /** Бейдж праворуч від назви (пріоритет). */
@@ -64,7 +71,7 @@ export interface TaskDetailHeaderProps {
 
 export function TaskDetailHeader({
   title, leading, badge, tab, onTabChange, showTeam = false, timerRunning, onRename, onClose, onCopy, actions,
-  timerSlot, showHandle, externalSource, colors: c, tr,
+  timerSlot, showHandle, externalSource, externalLabel, banner, colors: c, tr,
 }: TaskDetailHeaderProps) {
   const t = dsTokensForText(c.text);
   const tabs = taskDetailTabs(showTeam);
@@ -102,7 +109,8 @@ export function TaskDetailHeader({
 
   return (
     <View style={st.wrap}>
-      {externalSource?.url && /^https?:\/\//.test(externalSource.url) && <TouchableOpacity accessibilityRole="link" onPress={()=>void Linking.openURL(externalSource.url!)} style={{paddingVertical:8}}><Text style={{color:c.accent}}>Відкрити у вихідному сервісі · {externalSource.provider}</Text></TouchableOpacity>}
+      {externalSource?.url && /^https?:\/\//.test(externalSource.url) && <TouchableOpacity accessibilityRole="link" onPress={()=>void Linking.openURL(externalSource.url!)} style={{paddingVertical:8}}><Text style={{color:c.accent}}>{externalLabel??`Відкрити у вихідному сервісі · ${externalSource.provider}`}</Text></TouchableOpacity>}
+      {banner ?? null}
       {showHandle ? <View style={[st.handle, { backgroundColor: c.border }]} /> : null}
 
       <View style={st.titleRow}>

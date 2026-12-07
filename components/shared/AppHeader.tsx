@@ -111,7 +111,7 @@ function BellButton() {
   const { tr } = useI18n();
   const router = useRouter();
   return (
-    <HeaderButton onPress={() => router.push('/notifications' as Href)} accessibilityLabel={tr.notifications}>
+    <HeaderButton onPress={() => router.push('/notifications' as Href)} accessibilityLabel={tr.notifications} style={st.target}>
       <IconSymbol name="bell" size={24} color={t.text.primary} />
       <NotificationBadge variant="dot" style={st.bellDot} />
     </HeaderButton>
@@ -169,7 +169,7 @@ export function AppHeader({
       hitSlop={HEADER_BUTTON_HIT_SLOP}
       // 11.2026: без пігулки-скла й обідка — аватар (кружок з ініціалами) і,
       // на планшеті, ім'я поруч простим текстом.
-      style={({ pressed }) => [withName ? st.accountPill : null, { opacity: pressed ? 0.7 : 1 }]}>
+      style={({ pressed }) => [withName ? st.accountPill : st.target, { opacity: pressed ? 0.7 : 1 }]}>
       {user ? (
         <Avatar person={{ id: user.id, name: displayName }} size={36} ringColor="transparent" />
       ) : (
@@ -215,7 +215,7 @@ export function AppHeader({
     const compactToolbar = (
       <View style={st.toolbar}>
         {showMenu && !back ? (
-          <HeaderButton onPress={() => setDrawer(true)} accessibilityLabel={tr.navSidebarExpand}>
+          <HeaderButton onPress={() => setDrawer(true)} accessibilityLabel={tr.navSidebarExpand} style={st.target}>
             <IconSymbol name="sidebar.left" size={24} color={t.text.primary} />
           </HeaderButton>
         ) : null}
@@ -223,7 +223,7 @@ export function AppHeader({
         <View style={st.toolbarRight}>
           {/* Layout System v2.4: телефон — [☰] заголовок [пошук]. */}
           {onSearch ? (
-            <HeaderButton onPress={onSearch} accessibilityLabel={searchLabel ?? tr.searchPlaceholder}>
+            <HeaderButton onPress={onSearch} accessibilityLabel={searchLabel ?? tr.searchPlaceholder} style={st.target}>
               <IconSymbol name="magnifyingglass" size={22} color={t.text.primary} />
             </HeaderButton>
           ) : null}
@@ -358,8 +358,12 @@ const st = StyleSheet.create({
   // Лічильники — підпис під числом (KpiCounter), тож вирівнювання по верху.
   kpiRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 28 },
   titleRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  bellDot: { position: 'absolute', top: 6, right: 6 },
-  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  bellDot: { position: 'absolute', top: 8, right: 8 },
+  // HEADER-44: ціль кожної кнопки шапки — сама рамка 44×44, а не 36 + hitSlop
+  // (hitSlop не виходить за межі смуги, тож давав ті самі 36–40). Проміжок 8
+  // між кнопками лишає 4pt hitSlop сусідів без перекриття.
+  target: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44 },
   // Нерухома смуга кнопок телефона: 36 + 8 знизу; hairline прозора, доки
   // вміст не заїхав під смугу (тоді — border.hairline).
   fixedBar: { paddingBottom: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'transparent' },
@@ -369,7 +373,7 @@ const st = StyleSheet.create({
     paddingHorizontal: 16, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth,
   },
   searchText: { flex: 1, fontSize: 14, fontFamily: fontFamily.regular },
-  timer: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: radius.pill },
+  timer: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 14, borderRadius: radius.pill },
   timerText: { fontSize: 13, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] },
   accountPill: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, maxWidth: 220 },
   accountName: { fontSize: 13, fontFamily: fontFamily.semibold, flexShrink: 1 },

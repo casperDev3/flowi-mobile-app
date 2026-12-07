@@ -6,7 +6,7 @@
  * `app/training/invite.tsx` (відкривається з посилання): preview → accept.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { getCachedWorkspace } from '@/store/api-config';
 import { useI18n } from '@/store/i18n';
@@ -25,6 +25,54 @@ import { Card, Chip, Field, Notice, PrimaryButton } from './TrainingBits';
 import { TrainingSheet } from './TrainingSheet';
 import { fmt, TG_ACCENT, type TrainingColors } from './theme';
 import { fontFamily } from '@/constants/theme';
+
+/** TRAIN-SWATCH: назви кольорів для VoiceOver — hex на слух нічого не каже. */
+const COLOR_NAME_KEYS: Record<string, string> = {
+  '#EF4444': 'uxTrainColorRed',
+  '#F97316': 'uxTrainColorOrange',
+  '#EAB308': 'uxTrainColorYellow',
+  '#10B981': 'uxTrainColorGreen',
+  '#0EA5E9': 'uxTrainColorBlue',
+  '#6366F1': 'uxTrainColorIndigo',
+  '#A78BFA': 'uxTrainColorViolet',
+  '#EC4899': 'uxTrainColorPink',
+};
+
+/**
+ * TRAIN-SWATCH: суцільні кола кольору (раніше Chip із «●» малював однакові
+ * чорні крапки — колір тексту чипа перекривав `color`). Вибраний — кільце.
+ */
+export function ColorSwatches({ colors, value, onChange, c, label }: {
+  colors: readonly string[];
+  value: string;
+  onChange: (col: string) => void;
+  c: TrainingColors;
+  label: string;
+}) {
+  const { tr } = useI18n();
+  const trAny = tr as unknown as Record<string, string>;
+  return (
+    <View style={sw.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {colors.map(col => {
+        const on = value.toLowerCase() === col.toLowerCase();
+        const name = trAny[COLOR_NAME_KEYS[col.toUpperCase()] ?? ''] ?? col;
+        return (
+          <TouchableOpacity key={col} onPress={() => onChange(col)}
+            accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={`${label}: ${name}`}
+            style={[sw.ring, { borderColor: on ? c.text : 'transparent' }]}>
+            <View style={[sw.dot, { backgroundColor: col }]} />
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+const sw = StyleSheet.create({
+  row:  { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 12 },
+  ring: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  dot:  { width: 30, height: 30, borderRadius: 15 },
+});
 
 function deviceTimezone(): string {
   try {
@@ -94,11 +142,7 @@ export function CreateGroupSheet({ visible, onClose, onCreated, c, scope }: {
         c={c} label={tr.tgGroupName} value={name} onChangeText={setName} placeholder={tr.tgGroupNamePlaceholder} maxLength={200} autoFocus />
       <Field c={c} label={tr.tgGroupDescription} value={description} onChangeText={setDescription} placeholder={tr.tgGroupDescriptionPlaceholder} maxLength={500} />
       <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.semibold, marginBottom: 6 }}>{tr.tgColor}</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        {PROGRAM_COLORS.map(col => (
-          <Chip key={col} c={c} label="●" color={col} active={color === col} onPress={() => setColor(col)} accessibilityLabel={`${tr.tgColor} ${col}`} />
-        ))}
-      </View>
+      <ColorSwatches colors={PROGRAM_COLORS} value={color} onChange={setColor} c={c} label={tr.tgColor} />
       <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.semibold, marginBottom: 6 }}>
         {tr.tgWeekStart}
       </Text>

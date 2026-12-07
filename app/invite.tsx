@@ -97,9 +97,14 @@ export default function InviteScreen() {
   // finding: атакер керує наступним логіном/реєстрацією через підмінений origin).
   const [pendingWorkspace, setPendingWorkspace] = useState<WorkspaceCheckSuccess | null>(null);
 
-  const fail = useCallback((text: string, title?: string) => {
+  // ST-INV-01: «Повторити» — лише для збоїв, які може виправити повтор
+  // (мережа, недоступний сервер), а не для мертвого/чужого запрошення.
+  const [canRetry, setCanRetry] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const fail = useCallback((text: string, title?: string, retryable = false) => {
     setErrorText(text);
     setErrorTitle(title ?? '');
+    setCanRetry(retryable);
     setStage('error');
   }, []);
 
@@ -108,7 +113,7 @@ export default function InviteScreen() {
       : failure.kind === 'invalid' ? tr.inviteInvalidTitle
         : failure.kind === 'wrong_account' ? tr.inviteWrongAccountTitle
           : '';
-    fail(inviteFailureText(failure, tr), title);
+    fail(inviteFailureText(failure, tr), title, !title);
   }, [fail, tr]);
 
   // Власний проєкт / уже учасник: не «Приєднатися» і не загальне «Готово!»,
@@ -147,6 +152,7 @@ export default function InviteScreen() {
   // у сховищі, якщо застосунок перезапустили посеред цього екрана) ─────────
   useEffect(() => {
     let cancelled = false;
+    setStage('loading');
     void (async () => {
       let resolved: ParsedInviteLink | null = null;
       if (params.ws && params.projectId && params.token) {
@@ -181,7 +187,7 @@ export default function InviteScreen() {
       if (!current && normalizedWs.ok && normalizedWs.origin === DEFAULT_WORKSPACE_ORIGIN) {
         const result = await checkWorkspace(resolved.ws);
         if (cancelled) return;
-        if (!result.ok) { fail(tr.inviteWorkspaceUnreachable); return; }
+        if (!result.ok) { fail(tr.inviteWorkspaceUnreachable, undefined, true); return; }
         await setWorkspaceConfig(buildWorkspaceConfig(result.origin, result.info));
         if (cancelled) return;
         void loadPreview(resolved.token);
@@ -200,13 +206,13 @@ export default function InviteScreen() {
       // finding: attacker-controlled origin).
       const result = await checkWorkspace(resolved.ws);
       if (cancelled) return;
-      if (!result.ok) { fail(tr.inviteWorkspaceUnreachable); return; }
+      if (!result.ok) { fail(tr.inviteWorkspaceUnreachable, undefined, true); return; }
       setPendingWorkspace(result);
       setStage('confirm-workspace');
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [attempt]);
 
   // Case (a)/(d): людина побачила назву/колір чужого workspace і явно
   // погодилась — лише тепер підставляємо адресу (contract §4.3(a)).
@@ -238,7 +244,7 @@ export default function InviteScreen() {
             onPress: () => {
               void switchWorkspace(true, link.ws)
                 .then(() => proceedAfterSwitch())
-                .catch(() => fail(tr.inviteNetworkError));
+                .catch(() => fail(tr.inviteNetworkError, undefined, true));
             },
           },
         ]);
@@ -249,7 +255,7 @@ export default function InviteScreen() {
       // виконував `proceedAfterSwitch()`, тобто підставляв НОВИЙ workspace,
       // хоча старий міг лишитись недочищеним — дані одного сервера впереміш
       // із іншим. Тепер зупиняємось і показуємо помилку.
-      fail(tr.inviteNetworkError);
+      fail(tr.inviteNetworkError, undefined, true);
       return;
     }
     await proceedAfterSwitch();
@@ -257,7 +263,7 @@ export default function InviteScreen() {
     async function proceedAfterSwitch() {
       if (!link) return;
       const result = await checkWorkspace(link.ws);
-      if (!result.ok) { fail(tr.inviteWorkspaceUnreachable); return; }
+      if (!result.ok) { fail(tr.inviteWorkspaceUnreachable, undefined, true); return; }
       await setWorkspaceConfig(buildWorkspaceConfig(result.origin, result.info));
       void loadPreview(link.token);
     }
@@ -308,6 +314,19 @@ export default function InviteScreen() {
     router.replace({ pathname: '/project/[id]/overview', params: { id: joinedProjectId } } as never);
   }, [joinedProjectId, router]);
 
+  // ST-INV-01: вихід з будь-якої стадії — назад у стек, а коли стека нема
+  // (холодний старт із посилання) — на корінь.
+  const leave = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace(authStatus === 'authed' ? '/(tabs)/today' : '/welcome');
+  }, [router, authStatus]);
+  const retry = useCallback(() => {
+    setErrorText('');
+    setErrorTitle('');
+    setCanRetry(false);
+    setAttempt((n) => n + 1);
+  }, []);
+
   const goLogin = useCallback(() => router.push('/login'), [router]);
   const goRegister = useCallback(() => {
     router.push({ pathname: '/register', params: { inviteToken: link?.token ?? '' } } as never);
@@ -317,8 +336,17 @@ export default function InviteScreen() {
     <View style={{ flex: 1 }}>
       <MeshBackground />
       <SafeAreaView style={{ flex: 1 }}>
+        <View style={[st.topBar, contentWidth]}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={tr.close}
+            onPress={leave}
+            style={[st.closeBtn, { backgroundColor: k.surface.card }]}>
+            <IconSymbol name="xmark" size={16} color={c.text} />
+          </TouchableOpacity>
+        </View>
         <ScrollView contentContainerStyle={[st.scroll, contentWidth]} showsVerticalScrollIndicator={false}>
-          <Text style={[st.title, { color: c.text }]}>{tr.inviteScreenTitle}</Text>
+          <Text accessibilityRole="header" style={[st.title, { color: c.text }]}>{tr.inviteScreenTitle}</Text>
 
           {(stage === 'loading' || stage === 'joining') && (
             <View style={{ alignItems: 'center', marginTop: 40 }}>
@@ -379,9 +407,14 @@ export default function InviteScreen() {
               </Text>
 
               {authStatus === 'authed' ? (
-                <TouchableOpacity accessibilityRole="button" onPress={handleJoin} style={[st.primaryBtn, { backgroundColor: k.action.primary }]}>
-                  <Text style={[st.primaryBtnText, { color: k.text.onAction }]}>{tr.inviteJoinButton}</Text>
-                </TouchableOpacity>
+                <>
+                  <TouchableOpacity accessibilityRole="button" onPress={handleJoin} style={[st.primaryBtn, { backgroundColor: k.action.primary }]}>
+                    <Text style={[st.primaryBtnText, { color: k.text.onAction }]}>{tr.inviteJoinButton}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity accessibilityRole="button" onPress={leave} style={st.linkBtn}>
+                    <Text style={{ color: c.sub, fontSize: 14, fontFamily: fontFamily.medium }}>{tr.uxInviteNotNow}</Text>
+                  </TouchableOpacity>
+                </>
               ) : (
                 <>
                   <Text style={{ color: c.sub, fontSize: 13, marginBottom: 12 }}>{tr.inviteGuestHint}</Text>
@@ -390,6 +423,9 @@ export default function InviteScreen() {
                   </TouchableOpacity>
                   <TouchableOpacity accessibilityRole="button" onPress={goLogin} style={st.linkBtn}>
                     <Text style={{ color: c.text, fontSize: 14, fontFamily: fontFamily.semibold, textDecorationLine: 'underline' }}>{tr.inviteLoginButton}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity accessibilityRole="button" onPress={leave} style={st.linkBtn}>
+                    <Text style={{ color: c.sub, fontSize: 14, fontFamily: fontFamily.medium }}>{tr.uxInviteNotNow}</Text>
                   </TouchableOpacity>
                 </>
               )}
@@ -402,6 +438,9 @@ export default function InviteScreen() {
               <Text style={{ color: c.text, fontSize: 17, fontFamily: fontFamily.semibold, marginTop: 12, marginBottom: 16 }}>{tr.inviteJoinedTitle}</Text>
               <TouchableOpacity accessibilityRole="button" onPress={openProject} style={[st.primaryBtn, { backgroundColor: k.action.primary, alignSelf: 'stretch' }]}>
                 <Text style={[st.primaryBtnText, { color: k.text.onAction }]}>{tr.inviteJoinedOpenProject}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity accessibilityRole="button" onPress={leave} style={[st.linkBtn, { alignSelf: 'stretch' }]}>
+                <Text style={{ color: c.sub, fontSize: 14, fontFamily: fontFamily.medium }}>{tr.uxInviteNotNow}</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -448,9 +487,21 @@ export default function InviteScreen() {
             </View>
           )}
 
-          {(stage === 'error') && (
+          {stage === 'error' && canRetry && (
+            <TouchableOpacity accessibilityRole="button" onPress={retry} style={[st.primaryBtn, { backgroundColor: k.action.primary, marginTop: 16 }]}>
+              <Text style={[st.primaryBtnText, { color: k.text.onAction }]}>{tr.loadErrorRetry}</Text>
+            </TouchableOpacity>
+          )}
+
+          {(stage === 'error' && !canRetry) && (
             <TouchableOpacity accessibilityRole="button" onPress={() => router.replace(authStatus === 'authed' ? '/(tabs)/today' : '/welcome')} style={[st.primaryBtn, { backgroundColor: k.action.primary, marginTop: 16 }]}>
               <Text style={[st.primaryBtnText, { color: k.text.onAction }]}>{tr.back}</Text>
+            </TouchableOpacity>
+          )}
+
+          {stage === 'error' && canRetry && (
+            <TouchableOpacity accessibilityRole="button" onPress={leave} style={st.linkBtn}>
+              <Text style={{ color: c.sub, fontSize: 14, fontFamily: fontFamily.medium }}>{tr.back}</Text>
             </TouchableOpacity>
           )}
         </ScrollView>
@@ -460,7 +511,9 @@ export default function InviteScreen() {
 }
 
 const st = StyleSheet.create({
-  scroll: { paddingHorizontal: 20, paddingTop: 60, paddingBottom: 60 },
+  scroll: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 60 },
+  topBar: { paddingHorizontal: 20, paddingTop: 8, flexDirection: 'row', justifyContent: 'flex-end' },
+  closeBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, fontFamily: fontFamily.medium, letterSpacing: -0.32, marginBottom: 20 },
   card: { borderRadius: 16, overflow: 'hidden', padding: 24 },
   colorDot: { width: 14, height: 14, borderRadius: 7 },

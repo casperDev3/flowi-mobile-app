@@ -11,6 +11,8 @@ export interface TeamTask {
   resultRequirements?: ('summary' | 'link' | 'file')[]; resultSummary?: string;
   resultLinks?: string[]; resultFiles?: string[]; blocked?: boolean; blockReason?: string;
   blockedById?: string | null; dependencyIds?: string[];
+  integration?: { provider: string; state?: string } | null;
+  integrationArchiveReason?: string;
 }
 export interface Discussion { kind?: "topic" | "chat"; taskIds?: string[]; archivedAt?: string; id: string; projectId: string; title: string; body: string; authorId: string; createdAt: string; updatedAt?: string }
 export interface Milestone { id: string; projectId: string; title: string; deadline?: string; taskIds: string[]; updatedAt?: string }
@@ -18,7 +20,22 @@ export interface TeamPreferences { id: string; projectId: string; userId: string
 export interface WorkloadRow { userId: string; name: string; plannedMinutes: number; otherProjectMinutes: number; unestimated: number; unscheduledMinutes: number; activeCount: number; weeklyHours: number | null; remainingMinutes: number | null }
 export function isLead(role: TeamRole) { return role === 'owner' || role === 'manager'; }
 export function isComplete(task: TeamTask) { return task.status === 'done' && (!task.reviewRequired || task.reviewState === 'approved'); }
-export function taskRights(task: TeamTask, role: TeamRole, userId: string) {
+/**
+ * Контекст дзеркала Worksection (worksection-2way §D3): `wsEditors` зі
+ * зведення проєкту. Без контексту (або проєкт без дзеркала) — як раніше.
+ */
+export interface TaskRightsContext { wsEditors?: readonly string[] | null }
+/** WS-задача дзеркала, а людину не зіставлено з WS — лише перегляд. */
+export function wsReadOnlyFor(task: TeamTask, userId: string, ctx?: TaskRightsContext): boolean {
+  // Видалена у WS (archived) чи відключена задача вже не синхронізується —
+  // сервер не обмежує її правила (worksection-2way §G3, policy `_mirror_task_error`).
+  if (task.integrationArchiveReason === 'removed_at_source' || task.integration?.state === 'archived' || task.integration?.state === 'disconnected') return false;
+  return task.integration?.provider === 'worksection' && Array.isArray(ctx?.wsEditors) && !ctx!.wsEditors!.map(String).includes(String(userId));
+}
+export function taskRights(task: TeamTask, role: TeamRole, userId: string, ctx?: TaskRightsContext) {
+  if (wsReadOnlyFor(task, userId, ctx)) {
+    return { lead: isLead(role), execute: false, plan: false, take: false, review: false, submit: false, subscribe: true };
+  }
   const lead = isLead(role), member = role !== 'viewer', own = member && task.assigneeId === userId;
   return { lead, execute: own || lead, plan: lead || (own && task.createdBy === userId),
     take: member && !task.assigneeId, review: member && task.reviewerId === userId && task.reviewState === 'pending',

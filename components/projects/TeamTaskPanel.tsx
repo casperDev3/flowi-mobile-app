@@ -26,6 +26,9 @@ import { useAuth } from '@/store/auth';
 import { useI18n } from '@/store/i18n';
 import { fetchProjectMembers } from '@/store/project-team';
 import { syncProject } from '@/store/project-sync';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { wsSummaryFor } from '@/utils/integrationDisplay';
+import { isWsMirrorTask } from '@/utils/wsTask';
 import { loadData, subscribeToStorage } from '@/store/storage';
 import { saveSyncedChanges } from '@/store/synced-storage';
 import type { Task } from '@/utils/taskUtils';
@@ -117,7 +120,12 @@ export function TeamTaskPanel({ task, role, onSaved, sprintSlot, colors, isDark:
   }, [pid]);
   useEffect(() => { setBlockingDraft(false); setError(''); setFeedback(task.reviewFeedback ?? ''); }, [task.id, task.reviewFeedback]);
 
-  const rights = taskRights(task, role, uid);
+  // worksection-2way §B4/§D3: WS-задача дзеркала — права лише зіставленим з
+  // WS, виконавець — лише із зіставлених учасників.
+  const wsIntegrations = useProjectIntegrations();
+  const wsMirror = isWsMirrorTask(task, wsIntegrations);
+  const wsEditors = wsMirror ? (wsSummaryFor(pid, wsIntegrations)?.wsEditors ?? []).map(String) : null;
+  const rights = taskRights(task, role, uid, wsEditors ? { wsEditors } : undefined);
   const [workload, setWorkload] = useState<WorkloadRow[]>([]);
   // Навантаження залежить лише від полів, що входять у підрахунок
   // (виконавець, оцінка, дедлайн, статус), — а не від кожного updatedAt:
@@ -275,7 +283,7 @@ export function TeamTaskPanel({ task, role, onSaved, sprintSlot, colors, isDark:
         <OptionField
           icon="person.fill"
           label={tr.taskAssignee}
-          options={memberOptions()}
+          options={wsEditors ? memberOptions().filter(o => wsEditors.includes(o.id)) : memberOptions()}
           value={task.assigneeId ?? null}
           selectedLabel={memberName(task.assigneeId)}
           onChange={id => void commit({ assigneeId: id })}

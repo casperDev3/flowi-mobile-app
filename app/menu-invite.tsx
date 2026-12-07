@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
-import { useAuth } from "@/store/auth";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { UnsyncedOutboxError, useAuth } from "@/store/auth";
 import { menuApi } from "@/store/menu-api";
 import {
   buildWorkspaceConfig,
@@ -28,40 +28,78 @@ export default function MenuInviteScreen() {
     [ready, setReady] = useState(false),
     [busy, setBusy] = useState(false);
   const normalized = normalizeWorkspaceOrigin(ws ?? "");
+  // MENU-INVITE: без токена або з битою адресою — одразу «недійсне», а не
+  // «Відкрити workspace ?» з порожнім імʼям.
+  const invalid = !t || !normalized.ok;
   const same =
     normalized.ok && cachedWorkspaceConfig()?.origin === normalized.origin;
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
-    if (same && t)
+    if (same && t) {
+      setError("");
       menuApi
         .preview(t)
         .then((p) => {
-          if (alive) {
-            setName(p.name);
-            setReady(true);
+          if (!alive) return;
+          if (!p?.name) {
+            setError(tr.inviteInvalid);
+            return;
           }
+          setName(p.name);
+          setReady(true);
         })
         .catch((e) => {
-          if (alive) setError(e.message);
+          if (alive) setError(e instanceof Error && e.message ? e.message : tr.inviteNetworkError);
         });
+    }
     return () => {
       alive = false;
     };
-  }, [same, t, status]);
+  }, [same, t, status, attempt, tr]);
+  async function openTarget(origin: string, info: Parameters<typeof buildWorkspaceConfig>[1]) {
+    await setWorkspaceConfig(buildWorkspaceConfig(origin, info));
+    const p = await menuApi.preview(t ?? "");
+    if (!p?.name) throw new Error(tr.inviteInvalid);
+    setName(p.name);
+    setReady(true);
+  }
   async function connect() {
     setBusy(true);
     setError("");
     try {
-      if (!ws || !t) throw new Error("Посилання недійсне");
+      if (!ws || !t) throw new Error(tr.inviteInvalid);
       const check = await checkWorkspace(ws);
-      if (!check.ok) throw new Error("Не вдалося відкрити workspace");
-      if (status === "authed") await switchWorkspace(false, check.origin);
-      await setWorkspaceConfig(buildWorkspaceConfig(check.origin, check.info));
-      const p = await menuApi.preview(t);
-      setName(p.name);
-      setReady(true);
+      if (!check.ok) throw new Error(tr.inviteWorkspaceUnreachable);
+      // Той самий workspace — не виходимо з акаунта.
+      const differs = cachedWorkspaceConfig()?.origin !== check.origin;
+      if (status === "authed" && differs) {
+        try {
+          await switchWorkspace(false, check.origin);
+        } catch (e) {
+          if (e instanceof UnsyncedOutboxError) {
+            Alert.alert(tr.workspaceSwitchSyncFailedTitle, tr.workspaceSwitchSyncFailedMsg, [
+              { text: tr.cancel, style: "cancel" },
+              {
+                text: tr.workspaceSwitchProceedAnyway,
+                style: "destructive",
+                onPress: () => {
+                  setBusy(true);
+                  void switchWorkspace(true, check.origin)
+                    .then(() => openTarget(check.origin, check.info))
+                    .catch((err) => setError(err instanceof Error && err.message ? err.message : tr.inviteNetworkError))
+                    .finally(() => setBusy(false));
+                },
+              },
+            ]);
+            return;
+          }
+          throw e;
+        }
+      }
+      await openTarget(check.origin, check.info);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Помилка запрошення");
+      setError(e instanceof Error && e.message ? e.message : tr.inviteNetworkError);
     } finally {
       setBusy(false);
     }
@@ -87,6 +125,7 @@ export default function MenuInviteScreen() {
   const { btn, panel } = menuBits(c, busy);
   return (
     <View style={{ flex: 1, backgroundColor: c.bg1 }}>
+      <Stack.Screen options={{ headerShown: false }} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg1 }]} />
       <ScreenHeader
         title="Запрошення до меню"
@@ -106,7 +145,17 @@ export default function MenuInviteScreen() {
                   {error}
                 </Text>
               )}
-              {!ready ? (
+              {invalid ? (
+                <Text accessibilityRole="header" style={{ color: c.text, fontSize: 17, fontFamily: fontFamily.semibold }}>
+                  {tr.inviteInvalid}
+                </Text>
+              ) : same && !ready ? (
+                error ? (
+                  btn(tr.loadErrorRetry, () => setAttempt((n) => n + 1), true)
+                ) : (
+                  <ActivityIndicator accessibilityLabel={tr.loading} color={c.sub} />
+                )
+              ) : !ready ? (
                 <>
                   <Text style={{ color: c.text, fontSize: 15, lineHeight: 22 }}>
                     Відкрити workspace {ws}?{" "}

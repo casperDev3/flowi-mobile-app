@@ -55,7 +55,7 @@ import {
 } from './noteActions';
 import { flushAttachmentMoves } from './noteAttachmentsApi';
 import { NoteConvertSheet, type NoteConvertMode, type NoteConvertResult } from './NoteConvertSheet';
-import { createNoteEditorSession, NoteEditor, type NoteEditorSession, type NoteLinkOption } from './NoteEditor';
+import { createNoteEditorSession, NoteEditor, type NoteEditorHandle, type NoteEditorSession, type NoteLinkOption } from './NoteEditor';
 import { NotesList, type NotesSection } from './NotesList';
 import { notesPalette } from './notesTheme';
 import { useNotesZoneStrings } from './notesZoneStrings';
@@ -78,7 +78,9 @@ function linkOptions(items: readonly LinkTarget[]): NoteLinkOption[] {
 
 type SortMode = 'newest' | 'oldest' | 'title';
 
-export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHandled, openRequested, onOpenHandled }: {
+export function NotesWorkspace({
+  projectId, isDark, createRequested, onCreateHandled, openRequested, onOpenHandled, onEditorFullscreenChange, closeEditorRef,
+}: {
   projectId?: string;
   isDark: boolean;
   /** Відкрити редактор нової нотатки, щойно сховище прочитане (`/notes?create=1`). */
@@ -88,6 +90,14 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
   /** Відкрити наявну нотатку за id (`/notes?open=<id>`, «Розгорнути» зі швидкого запису). */
   openRequested?: string;
   onOpenHandled?: () => void;
+  /**
+   * Редактор зайняв увесь екран (телефон / вузький iPad) або звільнив його.
+   * Екран ховає свою «Назад» і перехоплює системне «назад», щоб воно
+   * спершу закрило редактор, а не весь розділ (ST-NOTES-01).
+   */
+  onEditorFullscreenChange?: (open: boolean) => void;
+  /** Сюди кладеться «закрити редактор» (з дозаписом чернетки). */
+  closeEditorRef?: React.MutableRefObject<(() => void) | null>;
 }) {
   const { tr, lang } = useI18n();
   const locale = lang === 'uk' ? 'uk-UA' : 'en-US';
@@ -203,6 +213,15 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
     setSelected(note); setIsNew(fresh);
   };
   const closeEditor = () => { setSelected(null); setIsNew(false); session.current = null; };
+  const editorHandle = useRef<NoteEditorHandle>(null);
+  if (closeEditorRef) {
+    closeEditorRef.current = selected
+      ? () => { void editorHandle.current?.flush(); closeEditor(); }
+      : null;
+  }
+  const editorFullscreen = !!selected && !split;
+  useEffect(() => { onEditorFullscreenChange?.(editorFullscreen); }, [editorFullscreen, onEditorFullscreenChange]);
+  useEffect(() => () => { onEditorFullscreenChange?.(false); }, [onEditorFullscreenChange]);
 
   const add = () => {
     if (!canCreate || !ready || readError) return;
@@ -353,6 +372,13 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
       <Text style={{ color: active || id === 'notes-add' ? c.onAccent : c.text, fontFamily: fontFamily.semibold, fontSize: 13 }}>{label}</Text>
     </TouchableOpacity>
   );
+  const createIconButton = (
+    <TouchableOpacity testID="notes-add" accessibilityRole="button" accessibilityLabel={tr.addNote}
+      accessibilityState={{ disabled: !ready || readError || busy }} disabled={!ready || readError || busy} onPress={() => add()}
+      style={[s.iconButton, { backgroundColor: c.accentStrong, opacity: !ready || readError || busy ? 0.45 : 1 }]}>
+      <IconSymbol name="plus" size={18} color={c.onAccent} />
+    </TouchableOpacity>
+  );
   const iconButton = (id: string, icon: string, label: string, active: boolean, onPress: () => void) => (
     <TouchableOpacity testID={id} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: active }}
       onPress={onPress} style={[s.iconButton, { backgroundColor: active ? c.accentStrong : c.card }]}>
@@ -362,6 +388,7 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
 
   const editor = (embedded: boolean) => selected ? (
     <NoteEditor
+      ref={editorHandle}
       // Ключ із проєктом: після переміщення редактор стартує з новим записом,
       // інакше автозбереження від старої копії повернуло б нотатку назад.
       key={`${selected.id}|${current?.projectId ?? ''}`}
@@ -568,7 +595,9 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
               label={tr.notesFilterLabel}
               overflowLabel={tr.filters}
               resetLabel={tr.reset}
-              style={{ marginBottom: 8 }}
+              // Рядок фільтрів не росте по вертикалі: у сітці з результатами
+              // пошуку чипи інакше розтягувались у великі кола (NAT-IPH-NOTES-01).
+              style={{ marginBottom: 8, flexGrow: 0, flexShrink: 0 }}
               search={<FilterSearch testID="notes-search" label={tr.notesSearch} placeholder={tr.notesSearch}
                 value={query} onChangeText={setQuery} />}
               items={[
@@ -620,7 +649,9 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
                 },
               ]}
               onReset={() => { setSort('newest'); setTagFilter(null); setArchive(false); }}
-              actions={canCreate ? button(tr.addNote, add, 'notes-add', addDisabled) : undefined}
+              // Вузька панель списку поруч із редактором (iPad split): «Створити»
+              // — кнопка-іконка, інакше вона налазила на чипи й «Фільтри» (NS-IPAD-NOTES-03).
+              actions={canCreate ? (split ? createIconButton : button(tr.addNote, add, 'notes-add', addDisabled)) : undefined}
             />
           ) : (
             <>
@@ -635,7 +666,7 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
                 placeholderTextColor={c.sub} value={query} onChangeText={setQuery}
                 style={[s.search, { color: c.text, backgroundColor: c.card }]} />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
-                accessibilityLabel={tr.notesFilterLabel} contentContainerStyle={s.tagRow}>
+                accessibilityLabel={tr.notesFilterLabel} style={s.chipScroll} contentContainerStyle={s.tagRow}>
                 {!projectId && (['all', 'personal', 'projects'] as const).map(value => (
                   <React.Fragment key={value}>
                     {button(value === 'all' ? tr.all : value === 'personal' ? tr.notesPersonal : tr.projects,
@@ -646,7 +677,7 @@ export function NotesWorkspace({ projectId, isDark, createRequested, onCreateHan
               </ScrollView>
               {tagChips.length > 0 && (
                 <ScrollView testID="notes-tag-filter" horizontal showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={s.tagRow} keyboardShouldPersistTaps="handled">
+                  style={s.chipScroll} contentContainerStyle={s.tagRow} keyboardShouldPersistTaps="handled">
                   {button(tr.notesTagsAll, () => setTagFilter(null), 'notes-tag-all', false, tagFilter === null)}
                   {tagChips.map(chip => (
                     <React.Fragment key={tagKey(chip.tag)}>
@@ -695,9 +726,11 @@ const s = StyleSheet.create({
   panes: { flex: 1, gap: 16 },
   list: { flex: 1 },
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 8 },
-  tagRow: { flexDirection: 'row', gap: 8, paddingVertical: 4, paddingRight: 8 },
+  // Чипи — сталої висоти, рядок притиснутий догори й не росте (NAT-IPH-NOTES-01).
+  tagRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingVertical: 4, paddingRight: 8 },
+  chipScroll: { flexGrow: 0, flexShrink: 0 },
   // Omni: кнопки-фільтри — pill; вибрана — чорна (action.primary).
-  button: { minHeight: 44, minWidth: 44, paddingHorizontal: 16, flexDirection: 'row', gap: 6, justifyContent: 'center', alignItems: 'center', borderRadius: 999 },
+  button: { height: 44, minWidth: 44, paddingHorizontal: 16, flexDirection: 'row', gap: 6, justifyContent: 'center', alignItems: 'center', borderRadius: 999 },
   iconButton: { minHeight: 44, minWidth: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 999 },
   search: { minHeight: 48, paddingHorizontal: 16, borderRadius: 999, fontSize: 16, fontFamily: fontFamily.regular },
   // Статична зона планшета.

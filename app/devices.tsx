@@ -168,7 +168,8 @@ export default function DevicesScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.sub} />}
         >
-          {Platform.OS === 'ios' && <WatchBlock colors={c} />}
+          {/* ST-DEV-01: Apple Watch працює лише в парі з iPhone. */}
+          {Platform.OS === 'ios' && !Platform.isPad && <WatchBlock colors={c} />}
 
           <BentoCard title={tr.devicesTitle} icon="laptopcomputer" accent="info" style={{ marginTop: 16 }}>
           {loading ? (

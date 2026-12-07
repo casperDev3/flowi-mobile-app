@@ -153,7 +153,12 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
   const insets = useSafeAreaInsets();
   const { tr } = useI18n();
   const { user } = useAuth();
-  const { sizeClass, width: windowWidth } = useResponsive();
+  const { sizeClass, width: windowWidth, height: windowHeight } = useResponsive();
+  // RAIL-TIMER: у ландшафті картка таймерів (особливо розгорнута) з'їдала
+  // низ сайдбара й накривала нижні пункти. Низ має стелю від висоти вікна й
+  // сам прокручується, а список розділів займає решту (flex: 1) і теж
+  // прокручується — нижні пункти завжди досяжні.
+  const footerMaxHeight = Math.max(120, Math.round(windowHeight * 0.4));
   const mode = useNavSidebarMode(sizeClass, windowWidth);
   const drawer = variant === 'drawer';
   const rail = !drawer && mode === 'rail';
@@ -425,7 +430,7 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
         {pinControls}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16 }}>
         {navGroups.map((group, gi) => {
           const hidden = isGroupCollapsed(group, collapsed);
           // Заголовок групи, яку можна згорнути, — кнопка; решта лишається
@@ -523,10 +528,17 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
       {/* Активні таймери — ПОЗА скролом, притиснуті до низу: зупинити таймер
           мусить бути можна з будь-якого розділу без прокрутки сайдбара.
           Картка сама ховається, коли таймерів немає. */}
-      <View style={{ paddingBottom: insets.bottom + 12, gap: 12 }}>
-        {/* Шухляда: тло малює SidebarDrawer («брудне скло» OverlaySurface). */}
-        {footer}
-        <ActiveTimersSidebarCard colors={timerCardColors} />
+      <View style={{ maxHeight: footerMaxHeight, flexShrink: 0 }}>
+        <ScrollView
+          style={{ flexGrow: 0 }}
+          bounces={false}
+          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled
+          contentContainerStyle={{ paddingBottom: insets.bottom + 12, gap: 12 }}>
+          {/* Шухляда: тло малює SidebarDrawer («брудне скло» OverlaySurface). */}
+          {footer}
+          <ActiveTimersSidebarCard colors={timerCardColors} />
+        </ScrollView>
       </View>
     </View>
   );
@@ -570,7 +582,7 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
         {glassLayer}
         <Image source={brandMark(isDark)} style={st.railLogo} accessible={false} />
         {expandButton}
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16, alignItems: 'center' }}>
+        <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 16, alignItems: 'center' }}>
           {navGroups.map((group, gi) => {
             const hidden = isGroupCollapsed(group, collapsed);
             const collapsible = Boolean(group.id);

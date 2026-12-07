@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 
 import { ClientFormSheet } from '@/components/clients/ClientFormSheet';
+import { useInPlaceProjectTask } from '@/components/projects/ProjectTaskSheet';
 import { BentoCard, EmptyState, GlassScreen } from '@/components/ds';
 import { OverlayMaterial } from '@/components/ds/OverlayMaterial';
 import { AppHeader } from '@/components/shared/AppHeader';
@@ -95,6 +96,9 @@ export default function ClientCardScreen() {
   const contentWidth = useContentWidth();
   const { height } = useWindowDimensions();
   const { clients, loaded, failed, reload, patchClient, deleteClient } = useClients();
+  // Задача проєкту відкривається аркушем просто тут (як у календарі), а не
+  // переходом на «Завдання» з невідомим параметром `task` (ST-CLIENT-01).
+  const { openProjectTask, projectTaskSheet } = useInPlaceProjectTask(isDark);
   const client = useMemo(() => clients.find(c => c.id === clientId) ?? null, [clients, clientId]);
 
   const [data, setData] = useState<CardData>(EMPTY_DATA);
@@ -174,18 +178,29 @@ export default function ClientCardScreen() {
     const next = client.status === 'archived' ? 'active' : 'archived';
     void patchClient(clientId, record => ({ ...setClientStatus(record as unknown as Record<string, unknown>, next), updatedAt: new Date().toISOString() }) as unknown as Client)
       .then(() => haptic.light())
-      .catch(e => { if (__DEV__) console.warn('[client] архівація не вдалася:', e); });
-  }, [client, clientId, patchClient]);
+      .catch(e => {
+        if (__DEV__) console.warn('[client] архівація не вдалася:', e);
+        Alert.alert(cu.saveFailed);
+      });
+  }, [client, clientId, patchClient, cu]);
 
   const confirmDelete = useCallback(() => {
     Alert.alert(cu.deleteTitle, cu.deleteBody, [
       { text: tr.cancel, style: 'cancel' },
       {
         text: tr.delete, style: 'destructive', onPress: () => {
-          setFormOpen(false);
+          // Аркуш закриваємо й ідемо назад лише ПІСЛЯ успіху: при збої
+          // людина лишається у формі й бачить помилку (ST-CLIENT-02).
+          setBusy(true);
+          setError(null);
           void deleteClient(clientId)
-            .then(() => { haptic.success(); router.back(); })
-            .catch(e => { if (__DEV__) console.warn('[client] видалення не вдалося:', e); });
+            .then(() => { haptic.success(); setFormOpen(false); router.back(); })
+            .catch(e => {
+              if (__DEV__) console.warn('[client] видалення не вдалося:', e);
+              setError(cu.saveFailed);
+              Alert.alert(cu.saveFailed);
+            })
+            .finally(() => setBusy(false));
         },
       },
     ]);
@@ -226,8 +241,9 @@ export default function ClientCardScreen() {
       void loadAll();
     } catch (e) {
       if (__DEV__) console.warn('[client] нотатка не записалась:', e);
+      Alert.alert(cu.saveFailed);
     }
-  }, [clientId, noteTitleText, noteBodyText, trackWrite, loadAll]);
+  }, [clientId, noteTitleText, noteBodyText, trackWrite, loadAll, cu]);
 
   // ─── Рендер ────────────────────────────────────────────────────────────────
   const header = (
@@ -484,7 +500,9 @@ export default function ClientCardScreen() {
               title: task.title,
               sub: [task.deadline ? dateLabel(task.deadline) : null, projectName(task.projectId)].filter(Boolean).join(' · '),
               icon: 'circle',
-              onPress: () => router.push({ pathname: '/(tabs)', params: { task: task.id } } as never),
+              onPress: () => {
+                if (!openProjectTask(task)) router.push({ pathname: '/(tabs)', params: { open: task.id } } as never);
+              },
             })) : emptyLine(cu.noTasks)}
             {moreButton('tasks', linked.tasks.length)}
           </View>
@@ -570,6 +588,7 @@ export default function ClientCardScreen() {
           </ScrollView>
         </View>
       </SheetModal>
+      {projectTaskSheet}
     </GlassScreen>
   );
 }

@@ -14,7 +14,7 @@
  * timerSlot), видна на кожній вкладці.
  */
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Linking, Text, TouchableOpacity, View } from 'react-native';
 
 import type { RecurrenceRule } from '@/components/shared/MeetingFormSheet';
 import type { PickerCreateOption } from '@/components/shared/PickerField';
@@ -36,6 +36,27 @@ import {
 } from './fields';
 import { FieldTrigger, PropertyGroup, SectionTitle, type CardColors } from './primitives';
 import { fontFamily } from '@/constants/theme';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+
+/**
+ * Рядок «замок + Редагується у Worksection + Відкрити в WS» (worksection-2way
+ * §B4) — над заблокованим полем WS-задачі.
+ */
+export function WsLockedRow({ url, colors: c }: { url: string | null; colors: CardColors }) {
+  const { tr } = useI18n();
+  const h = tr.integrationsHub;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 8, marginBottom: 4, marginLeft: 2 }}>
+      <IconSymbol name="lock.fill" size={12} color={c.sub} />
+      <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.medium, flex: 1 }}>{h.wsLockedHint}</Text>
+      {url ? (
+        <TouchableOpacity accessibilityRole="link" onPress={() => { void Linking.openURL(url); }} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
+          <Text style={{ color: c.accent, fontSize: 12, fontFamily: fontFamily.semibold }}>{h.wsOpenInWs}</Text>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
+}
 
 // ─── Основне ─────────────────────────────────────────────────────────────────
 
@@ -66,6 +87,11 @@ export interface TaskCardMainProps {
   subtasksSlot: React.ReactNode;
   /** «Видалити / Виконано» внизу. */
   actionsSlot?: React.ReactNode;
+  /**
+   * WS-задача дзеркала (worksection-2way §B4): поруч із пріоритетом дрібно
+   * «WS: 7» (сирий WS-пріоритет), під дедлайном «Час лише у Flowi».
+   */
+  wsHints?: { rawPriority: number | null; timeLocal: boolean };
   today: Date;
   colors: CardColors;
   isDark: boolean;
@@ -74,9 +100,10 @@ export interface TaskCardMainProps {
 
 export function TaskCardMain({
   status, priority, onPriority, deadline, deadlineHasTime, overdue, onDeadline, project,
-  canExecute, canPlan, subtasksSlot, actionsSlot, today, colors: c, isDark, locale,
+  canExecute, canPlan, subtasksSlot, actionsSlot, wsHints, today, colors: c, isDark, locale,
 }: TaskCardMainProps) {
   const { tr } = useI18n();
+  const h = tr.integrationsHub;
   return (
     <View>
       <PropertyGroup colors={c}>
@@ -119,6 +146,18 @@ export function TaskCardMain({
           isDark={isDark}
         />
       </PropertyGroup>
+      {wsHints && (wsHints.rawPriority !== null || wsHints.timeLocal) ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 6, marginLeft: 2 }}>
+          {wsHints.rawPriority !== null ? (
+            <Text style={{ color: c.sub, fontSize: 11, fontFamily: fontFamily.medium }}>
+              {tr.priority} · {h.wsPriorityRaw.replace('{value}', String(wsHints.rawPriority))}
+            </Text>
+          ) : null}
+          {wsHints.timeLocal ? (
+            <Text style={{ color: c.sub, fontSize: 11, fontFamily: fontFamily.medium }}>{tr.deadline} · {h.wsTimeLocalHint}</Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {subtasksSlot}
 
@@ -150,6 +189,11 @@ export interface TaskCardDetailsProps {
   canExecute: boolean;
   /** Право планувати (опис, дата початку, повторення). */
   canPlan: boolean;
+  /**
+   * WS-задача дзеркала: опис і дата початку лише для читання (API WS не
+   * змінює текст після створення), замок і «Відкрити в WS».
+   */
+  wsLocked?: { url: string | null };
   today: Date;
   colors: CardColors;
   isDark: boolean;
@@ -158,11 +202,12 @@ export interface TaskCardDetailsProps {
 
 export function TaskCardDetails({
   description, onDescription, estimate, onEstimate, startDate, onStartDate, recurrence, onRecurrence, reminderAt, onSetReminder,
-  onRemoveReminder, createdAt, hasDeadline, sprintSlot, notesSlot, canExecute, canPlan, today, colors: c, isDark, locale,
+  onRemoveReminder, createdAt, hasDeadline, sprintSlot, notesSlot, canExecute, canPlan, wsLocked, today, colors: c, isDark, locale,
 }: TaskCardDetailsProps) {
   const { tr } = useI18n();
   return (
     <View>
+      {wsLocked ? <WsLockedRow url={wsLocked.url} colors={c} /> : null}
       {/* Опис — першим у «Деталях»: «Основне» лишається коротким (статус,
           терміни, підзавдання), а опис читають і правлять уже свідомо. */}
       <InlineTextArea
@@ -170,7 +215,7 @@ export function TaskCardDetails({
         onCommit={onDescription}
         placeholder={tr.cardDescPlaceholder}
         label={tr.cardDescPlaceholder}
-        editable={canPlan}
+        editable={canPlan && !wsLocked}
         minHeight={64}
         colors={c}
       />
@@ -184,7 +229,7 @@ export function TaskCardDetails({
           label={tr.cardStartDate}
           value={startDate}
           onChange={onStartDate}
-          disabled={!canPlan}
+          disabled={!canPlan || !!wsLocked}
           today={today}
           colors={c}
           isDark={isDark}

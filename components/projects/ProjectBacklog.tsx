@@ -43,7 +43,9 @@ import { isProjectWork } from '@/utils/projectBacklog';
 import { isSprintArchived, type Sprint } from '@/utils/sprintUtils';
 import { mergeTaskStatusColumns, projectColumnIdFor, type TaskStatusColumn } from '@/utils/taskStatuses';
 import { completedAt, type Task } from '@/utils/taskUtils';
-import { isLead, taskRights } from '@/utils/teamwork';
+import { isLead, taskRights, wsReadOnlyFor } from '@/utils/teamwork';
+import { wsRightsContext, wsRowDestructiveAction } from '@/utils/wsTask';
+import { confirmUnlinkWsTask, WsLocalOnlyToggle, useWsLocalOnlyFields } from '@/components/tasks/WsTaskBadge';
 import { appendHistory } from '@/utils/taskHistory';
 import { reopenColumnId, reopenSubtasks } from '@/utils/taskCompletion';
 import { scopedColumnFor } from '@/utils/taskStatuses';
@@ -135,10 +137,17 @@ export function ProjectBacklog({ archive = false }: { archive?: boolean }) {
   const setOpenTaskId = zoneState.select;
   const panel = useProjectTaskPanel({ projectId: id, taskId: openTaskId, onClose: () => setOpenTaskId(null), isDark: dark });
   const userId = String(user?.id ?? '');
+  // ─── WS-дзеркало (worksection-2way §D3/§G4/§C4) ──────────────────────────
+  const wsSummaries = panel.host.integrations;
+  const wsCtx = (t: Task) => wsRightsContext(t, wsSummaries);
+  /** Незіставлена з WS людина бачить WS-задачу лише для перегляду. */
+  const wsReadOnly = (t: Task) => wsReadOnlyFor(t, userId, wsCtx(t));
+  const wsLocalOnlyFields = useWsLocalOnlyFields();
+  const [localOnlyChoice, setLocalOnlyChoice] = useState(false);
 
   /** Свайп рядка архіву: «Відновити» (як «Відновити» у футері картки) і «Видалити» (лід). */
   const restoreTask = (t: Task) => {
-    if (!taskRights(t, role, userId).execute) return;
+    if (!taskRights(t, role, userId, wsCtx(t)).execute) return;
     const fallback = scopedColumnFor(panel.host.columns, id, 'todo')?.id ?? t.kanbanColumnId;
     void panel.host.write(t.id, cur => ({
       ...cur,
@@ -148,13 +157,18 @@ export function ProjectBacklog({ archive = false }: { archive?: boolean }) {
       history: appendHistory(cur, 'active'),
     })).then(() => haptic.light());
   };
+  // G4: WS-задачу дзеркала в архіві не видаляють — лише «Відвʼязати від WS»
+  // (вона вже завершена; «Видалено у WS» — звичайне видалення).
   const archiveSwipe = (t: Task): SwipeAction[] => {
-    const canRun = taskRights(t, role, userId).execute;
+    const canRun = taskRights(t, role, userId, wsCtx(t)).execute;
+    const destructive = wsRowDestructiveAction(t, wsSummaries, { canExecute: canRun, lead: isLead(role) });
     return [
       ...(canRun ? [{ key: 'restore', label: tr.restore, icon: 'arrow.uturn.backward' as const, onPress: () => restoreTask(t) }] : []),
-      ...(canRun && isLead(role)
+      ...(destructive === 'delete'
         ? [{ key: 'delete', label: tr.delete, icon: 'trash.fill' as const, tone: 'danger' as const, onPress: () => panel.host.deleteTask(t, () => { if (openTaskId === t.id) setOpenTaskId(null); }) }]
-        : []),
+        : destructive === 'unlink'
+          ? [{ key: 'unlink', label: tr.integrationsHub.wsUnlink, icon: 'link' as const, tone: 'neutral' as const, onPress: () => confirmUnlinkWsTask(id, t.id, tr) }]
+          : []),
     ];
   };
 
@@ -227,7 +241,9 @@ export function ProjectBacklog({ archive = false }: { archive?: boolean }) {
     : setDraft({ backlogKind: tab, title: '', description: '', bugSeverity: 'normal' }));
 
   const renderCard = (t: Task) => {
-    const lead = !archive && isLead(role);
+    // D3: для незіставленої людини WS-задача — лише перегляд, без дій ліда.
+    const readOnly = wsReadOnly(t);
+    const lead = !archive && isLead(role) && !readOnly;
     const sprintName = t.sprintId ? projectSprints.find(s => s.id === t.sprintId)?.name : undefined;
     const swipe = archive ? archiveSwipe(t) : [];
     return (
@@ -254,6 +270,9 @@ export function ProjectBacklog({ archive = false }: { archive?: boolean }) {
           </View>
           <IconSymbol name="chevron.right" size={12} color={c.sub} />
         </Pressable>
+        {readOnly && !archive && isLead(role) ? (
+          <Text accessibilityRole="text" style={[type.caption, { color: c.sub }]}>{tr.integrationsHub.wsReadOnlyUnmapped}</Text>
+        ) : null}
         {lead ? (
           <>
             {choices(tr.pbMoveToSprint, knownSprint(t) ? t.sprintId! : 'none',
@@ -490,6 +509,8 @@ export function ProjectBacklog({ archive = false }: { archive?: boolean }) {
               {bugFields.map(f => <TeamInput key={f.key} label={f.label} value={draft[f.key] ?? ''} onChange={v => setDraft({ ...draft, [f.key]: v })} multiline />)}
               {choices(tr.pbSeverity, draft.bugSeverity ?? 'normal', v => setDraft({ ...draft, bugSeverity: v as Task['bugSeverity'] }), severity)}
             </>}
+            {/* C4: нова ідея/баг у дзеркальному проєкті — та сама задача для WS, тож той самий вибір «Лише в Flowi». */}
+            {!draft.id ? <WsLocalOnlyToggle projectId={id} value={localOnlyChoice} onChange={setLocalOnlyChoice} colors={c} /> : null}
             {/* Та сама композиція, що й у футері картки: закрити ліворуч, зберегти праворуч. */}
             <ActionBar align="stretch" wrap={false} style={{ marginTop: 8 }}>
               <ActionButton label={tr.close} tone="neutral" grow={1} onPress={() => setDraft(null)} colors={c} />
@@ -503,8 +524,10 @@ export function ProjectBacklog({ archive = false }: { archive?: boolean }) {
                     await saveProjectRecord('tasks', {
                       id: `draft-${Date.now()}`, createdAt: new Date().toISOString(), createdBy: String(user?.id),
                       projectId: id, status: 'active', subtasks: [], ...draft, title: draft.title!.trim(),
+                      ...(draft.id ? {} : wsLocalOnlyFields(id, localOnlyChoice)),
                     } as Task);
                     setDraft(null);
+                    setLocalOnlyChoice(false);
                   })}
                   colors={c}
                 />

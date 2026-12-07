@@ -55,6 +55,7 @@ import {
 } from 'react-native';
 
 import { PressableScale } from '@/components/shared/PressableScale';
+import { useUndoToast } from '@/components/shared/UndoToast';
 import {
   DEFAULT_ZONE_SIZE_KEY, SwipeRow, ZONE_HANDLE_WIDTH, ZoneLayout, useZoneSizes, zoneWidths, type SwipeAction,
 } from '@/components/layout-zones';
@@ -238,7 +239,10 @@ export default function TimeScreen() {
     // Ідентичність масиву зберігаємо, коли нічого не змінилось: інакше ефект
     // збереження ганяв би в синк ті самі дані.
     setEntries(prev =>
-      prev.length === data.length && prev.every((e, i) => e.id === data[i].id) ? prev : data,
+      // updatedAt — бо правка «Активності дня» міняє межі запису на місці
+      // (той самий id); без цього стан лишався старим і наступне
+      // збереження екрана повертало б стерті хвилини.
+      prev.length === data.length && prev.every((e, i) => e.id === data[i].id && e.updatedAt === data[i].updatedAt) ? prev : data,
     );
   }, []);
 
@@ -352,7 +356,23 @@ export default function TimeScreen() {
     () => projectBreakdown(filtered, projects, undefined, undefined, taskProjects),
     [filtered, projects, taskProjects],
   );
-  const total = useMemo(() => totalSeconds(filtered), [filtered]);
+  const recordedTotal = useMemo(() => totalSeconds(filtered), [filtered]);
+  // ST-TIME-PHONE-01 / NAT-IPAD-TODAY-02: таймери, що йдуть, — теж «сьогодні».
+  // Без фільтра проєкту/задачі кожен період містить сьогодні, тож додаємо їхній
+  // поточний відрізок; тік раз на 30 с, лише поки щось іде.
+  const [runningTick, setRunningTick] = useState(() => Date.now());
+  useEffect(() => {
+    if (activeTimers.length === 0) return;
+    setRunningTick(Date.now());
+    const id = setInterval(() => setRunningTick(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [activeTimers.length]);
+  const runningSeconds = useMemo(
+    () => (filterProjectId || filterTaskKey ? 0
+      : activeTimers.reduce((acc, timer) => acc + (timer.startedAt ? elapsedSince(timer.startedAt, runningTick) : 0), 0)),
+    [activeTimers, filterProjectId, filterTaskKey, runningTick],
+  );
+  const total = recordedTotal + runningSeconds;
   const average = useMemo(() => averageTaskSeconds(filtered), [filtered]);
   const typical = useMemo(() => typicalSessionSeconds(filtered), [filtered]);
 
@@ -432,18 +452,36 @@ export default function TimeScreen() {
     setEntries(prev => prev.map(e => (e.id === id ? { ...e, ...patch } : e)));
   }, []);
 
+  // ST-TIME-TRIM-01 / TIME-ROW: обрізка, «це нормально» й видалення — з «Скасувати».
+  const { show: showUndo, element: undoElement } = useUndoToast(true);
+  /** Повертає запис рівно таким, яким він був до дії (на те саме місце, якщо його прибрали). */
+  const restoreEntry = useCallback((snapshot: TimeRecord, index?: number) => {
+    setEntries(prev => {
+      const at = prev.findIndex(e => e.id === snapshot.id);
+      if (at >= 0) { const next = [...prev]; next[at] = snapshot; return next; }
+      const next = [...prev];
+      next.splice(index !== undefined && index >= 0 ? Math.min(index, next.length) : 0, 0, snapshot);
+      return next;
+    });
+  }, []);
+
   const deleteEntry = useCallback((entry: TimeRecord) => {
-    Alert.alert(tr.deletePermanently, tr.cannotUndo, [
+    const title = entry.task || tr.untitled;
+    Alert.alert(tr.deletePermanently, `«${title}» · ${fmtDur(entry.duration)}`, [
       { text: tr.cancel, style: 'cancel' },
       {
         text: tr.delete,
         style: 'destructive',
         // Запис, відкритий у панелі, щойно зник — панель закриває ефект нижче
         // (вибраного запису більше немає серед entries).
-        onPress: () => setEntries(prev => prev.filter(e => e.id !== entry.id)),
+        onPress: () => {
+          let index = -1;
+          setEntries(prev => { index = prev.findIndex(e => e.id === entry.id); return prev.filter(e => e.id !== entry.id); });
+          showUndo(`${tr.uxTimeEntryDeleted}: ${title}`, () => restoreEntry(entry, index));
+        },
       },
     ]);
-  }, [tr.cancel, tr.cannotUndo, tr.delete, tr.deletePermanently]);
+  }, [tr.cancel, tr.delete, tr.deletePermanently, tr.untitled, tr.uxTimeEntryDeleted, fmtDur, showUndo, restoreEntry]);
 
   const selectInZone = zone.select;
   const closeZone = zone.closePanel;
@@ -524,12 +562,14 @@ export default function TimeScreen() {
   const trimEntry = useCallback((entry: TimeRecord, seconds: number) => {
     haptic.medium();
     patchEntry(entry.id, applyDuration(entry, seconds));
-  }, [patchEntry]);
+    showUndo(`${tr.uxTimeEntryTrimmed}: ${fmtDur(seconds)}`, () => restoreEntry(entry));
+  }, [patchEntry, showUndo, restoreEntry, tr.uxTimeEntryTrimmed, fmtDur]);
 
   const markNormal = useCallback((entry: TimeRecord) => {
     haptic.light();
     patchEntry(entry.id, { markedNormal: true });
-  }, [patchEntry]);
+    showUndo(tr.uxTimeEntryMarkedNormal, () => restoreEntry(entry));
+  }, [patchEntry, showUndo, restoreEntry, tr.uxTimeEntryMarkedNormal]);
 
   const stopActive = useCallback(async (id: string) => {
     haptic.medium();
@@ -563,6 +603,15 @@ export default function TimeScreen() {
     },
     [locale],
   );
+
+  /** TIME-ROW: «09:15–10:40» — початок рахуємо з кінця й тривалості, якщо startedAt немає. */
+  const formatEntryRange = useCallback((entry: TimeRecord) => {
+    const end = new Date(entry.endedAt ?? entry.date);
+    if (Number.isNaN(end.getTime())) return '';
+    const start = entry.startedAt ? new Date(entry.startedAt) : new Date(end.getTime() - (entry.duration || 0) * 1000);
+    const hm = (d: Date) => d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hour12: false });
+    return `${hm(Number.isNaN(start.getTime()) ? end : start)}–${hm(end)}`;
+  }, [locale]);
 
   // ─── Зони планшета ─────────────────────────────────────────────────────────
 
@@ -612,7 +661,7 @@ export default function TimeScreen() {
   const kpiProps = {
     c,
     isDark,
-    totalSeconds: total,
+    totalSeconds: recordedTotal,
     averageTaskSeconds: average,
     typicalSessionSeconds: typical,
     recordCount: filtered.length,
@@ -701,7 +750,7 @@ export default function TimeScreen() {
         sub={c.sub}
         danger={c.danger}
         duration={fmtDur(item.duration)}
-        when={formatEntryDate(item.date)}
+        when={`${formatEntryDate(item.date)} · ${formatEntryRange(item)}`}
         tr={tr}
         onPress={openEntry}
         onDelete={deleteEntry}
@@ -1023,6 +1072,7 @@ export default function TimeScreen() {
           onTogglePanel={zone.togglePanel}
           fab={fab}
         />
+        {undoElement}
         {sheets}
       </View>
     );
@@ -1038,7 +1088,7 @@ export default function TimeScreen() {
           keyExtractor={item => item.id}
           onScroll={headerScroll.onScroll}
           scrollEventThrottle={16}
-          contentContainerStyle={[contentWidth, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: tabBarInset + 24 }]}
+          contentContainerStyle={[contentWidth, { paddingHorizontal: 20, paddingTop: 8, paddingBottom: tabBarInset + 96 }]}
           showsVerticalScrollIndicator={false}
           stickySectionHeadersEnabled={false}
           ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
@@ -1055,6 +1105,16 @@ export default function TimeScreen() {
               {/* 1. Що йде ЗАРАЗ. Порожньої картки немає навмисно: «Активні
                   (0)» щодня займали б екран ні за що. */}
               {activeTimersBlock && activeTimersCard(null)}
+
+              {/* ST-TIME-PHONE-01: старт таймера задачі — і на телефоні. */}
+              <StartTimerCard
+                c={c}
+                tr={tr}
+                tasks={myTimerTasks}
+                running={runningTaskIds}
+                projectById={projectById}
+                onStart={task => { void startFromPanel(task); }}
+              />
 
               {/* 2. Підсумки: стовпці «По днях» і розподіл за проєктами
                   (самі KPI періоду — у шапці). */}
@@ -1073,6 +1133,7 @@ export default function TimeScreen() {
 
       {/* Layout System v2.4: «+» — плаваюча в правому нижньому куті списку. */}
       {fab}
+      {undoElement}
 
       {sheets}
     </View>
@@ -1240,13 +1301,7 @@ const EntryRow = React.memo(function EntryRow({
         ) : null}
       </View>
       <Text style={[s.entryDur, { color: text }]}>{duration}</Text>
-      <TouchableOpacity
-        onPress={() => onDelete(entry)}
-        accessibilityLabel={tr.timeDeleteEntryA11y.replace('{task}', entry.task)}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        style={{ marginLeft: 10 }}>
-        <IconSymbol name="trash" size={14} color={danger} />
-      </TouchableOpacity>
+      {/* TIME-ROW: окремого кошика немає — видалення в свайпі (і в діях VoiceOver). */}
     </TouchableOpacity>
   );
 });

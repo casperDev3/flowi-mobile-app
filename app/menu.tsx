@@ -231,6 +231,7 @@ export default function WeeklyMenu() {
       if (
         await confirmAction(
           `${empty ? 'Не заплановано прийомів їжі: ' + empty + '. ' : ''}Затвердити тиждень і закрити пропозиції?`,
+          { action: tr.uxMenuApproveWeek },
         )
       )
         await run(() => menuApi.publish(id, menu.week, true), 'Тиждень затверджено');

@@ -21,7 +21,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import type { Translations } from '@/store/translations';
 import type { ActiveTimer } from '@/utils/activeTimers';
 import { isSameDay } from '@/utils/dateUtils';
-import { buildDayActivity, trackedMinutes, type DayActivityInput } from '@/utils/dayActivity';
+import { buildDayActivity, trackedMinutes, type DayActivityBlock, type DayActivityInput } from '@/utils/dayActivity';
 import { formatDuration } from '@/utils/durationFormat';
 import type { Meeting, TodayMeetingPhase } from '@/utils/meetings';
 import { fontFamily, radius, shadow, type, type DSTheme, type GlassAccent } from '@/constants/theme';
@@ -45,6 +45,12 @@ export interface TasksTodayPaneProps {
   };
   onOpenMeeting: (meeting: Meeting) => void;
   onOpenCalendar: () => void;
+  /**
+   * Правка графіка (TasksTodayPaneEditable): тап по блоку відстеженого часу
+   * і «Очистити проміжок». Немає — графік лише показує.
+   */
+  onPressActivity?: (block: DayActivityBlock) => void;
+  onClearRange?: () => void;
   colors: { text: string; sub: string; border: string; dim: string; accent: string };
   tr: Translations;
   /** Лише для тестів: зафіксований «зараз». */
@@ -62,8 +68,11 @@ function useMinuteClock(fixed?: Date): Date {
   return now;
 }
 
+
+
 export function TasksTodayPane({
-  today, locale, meetings, activitySources, onOpenMeeting, onOpenCalendar, colors: c, tr, now: fixedNow,
+  today, locale, meetings, activitySources, onOpenMeeting, onOpenCalendar, onPressActivity, onClearRange,
+  colors: c, tr, now: fixedNow,
 }: TasksTodayPaneProps) {
   const t = dsTokensForText(c.text);
   const units = { hour: tr.unitHour, hourLong: tr.unitHourLong, minute: tr.unitMinute };
@@ -123,6 +132,8 @@ export function TasksTodayPane({
             activity={activity}
             nowMin={nowMin}
             onOpenMeeting={onOpenMeeting}
+            onPressActivity={onPressActivity}
+            onClearRange={onClearRange}
             colors={c}
             tr={tr}
           />

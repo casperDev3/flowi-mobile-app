@@ -37,6 +37,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 // Верхній інсет рахує ScreenHeader усередині AppHeader (useTopInset у JS).
 import { AppHeader } from '@/components/shared/AppHeader';
+import { useHeaderLead } from '@/components/shared/ScreenHeader';
+import { useUndoToast } from '@/components/shared/UndoToast';
 
 import { LoadErrorNotice } from '@/components/finance/LoadErrorNotice';
 import { PressableScale } from '@/components/shared/PressableScale';
@@ -145,6 +147,8 @@ export default function BanksScreen() {
   const wm = wideModalStyles(isWide);
   const { isDark, reduceTransparency } = useDS();
   const { tr, lang } = useI18n();
+  // BANK-TOPUP: підтвердження поповнення/зняття з «Скасувати» (Stack-екран).
+  const { show: showUndo, element: undoElement } = useUndoToast(false);
 
   // Тримаємо ВЕСЬ список рахунків, а не лише заощадження: збереження пише
   // масив цілком, і відфільтрований стан стер би чужі рахунки.
@@ -414,8 +418,24 @@ export default function BanksScreen() {
     // Список перечитуємо просто перед записом, а не беремо зі стану: поки
     // екран відкритий, синхронізація могла долити транзакції зі сервера, і
     // запис застарілого масиву позначив би їх видаленими.
+    const jarName = depositAccount?.name ?? '';
+    const withdraw = depositSign === '-';
     updateSynced<Transaction>('transactions', existing => [tx, ...existing])
-      .then(setTransactions)
+      .then(next => {
+        setTransactions(next);
+        // BANK-TOPUP: раніше аркуш просто зникав — чи пройшов переказ, видно
+        // було лише з цифри на картці. Тепер — відгук і «Скасувати», що
+        // прибирає саме цей переказ (свіжим читанням під блокуванням ключа).
+        haptic.success();
+        showUndo(
+          (withdraw ? tr.uxFinBankWithdrawn : tr.uxFinBankDeposited).replace('{name}', jarName),
+          () => {
+            updateSynced<Transaction>('transactions', existing => existing.filter(t => t.id !== tx.id))
+              .then(setTransactions)
+              .catch(e => warn('undo transaction', e));
+          },
+        );
+      })
       .catch(e => warn('save transaction', e));
 
     if (sourceAccount) {
@@ -457,6 +477,20 @@ export default function BanksScreen() {
   const formValid = !!name.trim() && isPositive(parseAmount(goal));
   const depositValid = !!fromAccount && !!toAccount && isPositive(parseAmount(depositAmount))
     && (!crossCurrency || isPositive(parseAmount(receivedAmount)));
+  /** Чому кнопка вимкнена — перша причина, яку людина може виправити. */
+  const depositIssue = depositValid ? null
+    : !fromAccount || !toAccount ? (sources.length === 0 ? null : tr.selectAccount)
+    : !isPositive(parseAmount(depositAmount)) ? tr.uxFinEnterAmount
+    : tr.uxFinEnterReceived;
+  /**
+   * Зняття більше, ніж лежить у скарбничці. Не забороняємо (баланс міг
+   * розійтися з реальністю), але кажемо до натискання.
+   */
+  const jarBalance = depositAccount ? balances[depositAccount.id] ?? 0 : 0;
+  const overWithdraw = depositSign === '-' && !!depositAccount
+    && isPositive(parseAmount(depositAmount)) && parseAmount(depositAmount) > jarBalance;
+  /** NAT-IPAD-FIN-04: «Скарбнички» — пункт сайдбара, тож на планшеті «Назад» ховається. */
+  const headerLead = useHeaderLead({ hasBack: true });
   const fromSymbol = curOf(fromAccount?.currency ?? primaryCurrency).symbol;
   const toSymbol = curOf(toAccount?.currency ?? primaryCurrency).symbol;
   const formSymbol = curOf(selCurrency).symbol;
@@ -486,6 +520,17 @@ export default function BanksScreen() {
             наскільки виконано загальну мету. */}
         <AppHeader
           title={tr.piggyBanks}
+          eyebrow={headerLead !== 'back' ? (
+            <TouchableOpacity
+              onPress={() => (router.canGoBack() ? router.back() : router.push('/(tabs)/explore'))}
+              accessibilityRole="button"
+              accessibilityLabel={tr.tabFinance}
+              testID="banks-wide-back"
+              style={s.wideBack}>
+              <IconSymbol name="chevron.left" size={16} color={c.sub} />
+              <Text style={{ color: c.sub, fontSize: 14, fontFamily: fontFamily.medium }}>{tr.tabFinance}</Text>
+            </TouchableOpacity>
+          ) : undefined}
           kpis={jarKpis}
           paddingBottom={14}
           back={{
@@ -562,6 +607,9 @@ export default function BanksScreen() {
           }
         />
       </SafeAreaView>
+
+      {/* Undo-тост поповнення / зняття */}
+      {undoElement}
 
       {/* FAB */}
       <PressableScale
@@ -856,6 +904,11 @@ export default function BanksScreen() {
                         />
                       </View>
                     </View>
+                    {overWithdraw && (
+                      <Text style={{ color: c.red, fontSize: 12, lineHeight: 17, marginTop: 6 }}>
+                        {tr.uxFinBankOverBalance.replace('{amount}', fmt(jarBalance, depositAccount.currency))}
+                      </Text>
+                    )}
 
                     {/* Різні валюти — зарахована сума інша, і вгадати її нічим:
                         курсів у цій фазі немає, тож питаємо в користувача. */}
@@ -891,6 +944,9 @@ export default function BanksScreen() {
                         </Text>
                       </TouchableOpacity>
                     </View>
+                    {depositIssue ? (
+                      <Text style={{ color: c.sub, fontSize: 12, textAlign: 'center', marginTop: 8 }}>{depositIssue}</Text>
+                    ) : null}
                   </ScrollView>
                 </View>
               )}
@@ -1030,4 +1086,6 @@ const s = StyleSheet.create({
   btn:          { minHeight: 48, borderRadius: radius.pill, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
   typeRow:      { flexDirection: 'row', borderRadius: radius.pill, padding: 4 },
   typeBtn:      { flex: 1, flexDirection: 'row', minHeight: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // NAT-IPAD-FIN-04: «‹ Фінанси» над заголовком на планшеті — ціль 44pt.
+  wideBack:     { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start', paddingRight: 12 },
 });

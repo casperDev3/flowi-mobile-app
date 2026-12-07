@@ -39,6 +39,7 @@ import {
   View,
 } from 'react-native';
 import { NavigationContext } from '@react-navigation/native';
+import * as SafeArea from 'react-native-safe-area-context';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -86,6 +87,17 @@ export interface SheetModalProps {
    *               із прозорим проміжком.
    */
   handle?: 'outside' | 'inside';
+  /**
+   * Викликається перед закриттям самим аркушем (бекдроп, ✕, свайп, «Назад»).
+   * Повертає false — аркуш лишається відкритим (напр. «Відкинути чернетку?»).
+   * Зовнішнє закриття через visible=false його не викликає.
+   */
+  beforeClose?: () => boolean | Promise<boolean>;
+  /**
+   * ✕ у рядку ручки (default: так). SHEET-DOUBLE-X: false — коли вміст уже
+   * малює власну ✕ у своїй шапці; ручка й свайп лишаються.
+   */
+  showClose?: boolean;
 }
 
 interface SheetHandleContextValue {
@@ -125,6 +137,24 @@ export function SheetHandle({ color = 'rgba(128,128,128,0.6)' }: { color?: strin
   );
 }
 
+/**
+ * Верхній інсет без вимоги провайдера: у тестах і ізольованому рендері
+ * `useSafeAreaInsets()` кидає (або модуль підмінений без контексту), а
+ * аркушу там досить нуля. Гілка залежить лише від модуля — порядок хуків
+ * стабільний.
+ */
+function useSheetTopInset(): number {
+  const ctx = (SafeArea as { SafeAreaInsetsContext?: React.Context<{ top: number } | null> }).SafeAreaInsetsContext;
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  if (ctx) return React.useContext(ctx)?.top ?? 0;
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    return SafeArea.useSafeAreaInsets?.().top ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function SheetModal({
@@ -134,7 +164,15 @@ export function SheetModal({
   backdropDismiss = true,
   presentation = 'auto',
   handle = 'outside',
+  beforeClose,
+  showClose = true,
 }: SheetModalProps) {
+  // SHEET-SAFE-AREA: верх аркуша ніколи не заходить під статус-бар / Dynamic
+  // Island — коли клавіатура підняла довгу форму, аркуш стискається
+  // (flexShrink), а прокручується його вміст.
+  const topInset = useSheetTopInset();
+  const beforeCloseRef = useRef(beforeClose);
+  beforeCloseRef.current = beforeClose;
   const reduced = useReducedMotion() ?? false;
   const { width, isWide, sizeClass } = useResponsive();
   const mode = resolveSheetPresentation(presentation, sizeClass);
@@ -171,7 +209,7 @@ export function SheetModal({
   const contentOpacity  = useSharedValue(0);
 
   // ── Анімація закриття (стабільна — deps змінюються рідко) ─────────────────
-  const triggerClose = useCallback(() => {
+  const runClose = useCallback(() => {
     if (isClosingRef.current) return;
     isClosingRef.current = true;
 
@@ -192,6 +230,22 @@ export function SheetModal({
       if (finished) runOnJS(done)();
     });
   }, [reduced, backdropOpacity, contentOpacity]);
+
+  /** Закриття за дією користувача — з можливістю відмовитись (beforeClose). */
+  const triggerClose = useCallback(() => {
+    if (isClosingRef.current) return;
+    const guard = beforeCloseRef.current;
+    if (!guard) { runClose(); return; }
+    void Promise.resolve(guard()).then((ok) => {
+      if (ok) {
+        runClose();
+      } else {
+        // Свайп міг відтягнути аркуш — повертаємо на місце.
+        translateY.value = withSpring(0, Motion.spring.gentle);
+        backdropOpacity.value = withTiming(0.5, { duration: Motion.duration.fast });
+      }
+    });
+  }, [runClose, translateY, backdropOpacity]);
 
   /**
    * Екран під аркушем втратив фокус (диплінк віджета, перехід на іншу
@@ -223,9 +277,9 @@ export function SheetModal({
   // ── Зовнішнє закриття: батько встановив visible=false ─────────────────────
   useEffect(() => {
     if (!visible && mounted && !isClosingRef.current) {
-      triggerClose();
+      runClose();
     }
-  }, [visible, mounted, triggerClose]);
+  }, [visible, mounted, runClose]);
 
   // ── Анімація входу після монтування ──────────────────────────────────────
   useEffect(() => {
@@ -308,8 +362,8 @@ export function SheetModal({
     : sheetColumnStyle(isWide);
   const outerStyle =
     mode === 'side' ? styles.outerSide
-    : mode === 'dialog' ? styles.outerDialog
-    : styles.outer;
+    : mode === 'dialog' ? [styles.outerDialog, { paddingTop: Math.max(32, topInset + 8) }]
+    : [styles.outer, { paddingTop: topInset + 8 }];
   const wrapperStyle =
     mode === 'side' ? [styles.wrapper, styles.wrapperSide]
     : mode === 'dialog' ? [styles.wrapper, styles.wrapperDialog]
@@ -385,15 +439,16 @@ export function SheetModal({
                       тягнуть убік — горизонтальна риска обіцяла б інше. */}
                   {mode === 'sheet' && <View style={styles.handle} />}
                   <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                    {showClose ? (<>
+                    {/* Ціль 44×44 (HIG) і на телефоні, і чипом на широкому вікні. */}
                     <TouchableOpacity
                       onPress={triggerClose}
-                      hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                       accessibilityLabel={tr.close}
                       accessibilityRole="button"
                       testID="sheet-close"
                       style={closeChip
-                        ? [styles.closeChip, { backgroundColor: glassOf(t).sheet }]
-                        : undefined}
+                        ? [styles.closeTarget, styles.closeChip, styles.closeChipTarget, { backgroundColor: glassOf(t).sheet }]
+                        : styles.closeTarget}
                     >
                       <IconSymbol
                         name="xmark"
@@ -401,6 +456,7 @@ export function SheetModal({
                         color={closeChip ? t.text.primary : t.text.secondary}
                       />
                     </TouchableOpacity>
+                    </>) : <View style={styles.closeTarget} />}
                   </View>
                 </View>
               </GestureDetector>
@@ -460,8 +516,16 @@ const styles = StyleSheet.create({
   handleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: 2,
     paddingHorizontal: 4,
+    minHeight: 48,
+  },
+  closeTarget: {
+    width: 44,
+    height: 44,
+    marginRight: -8,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   // Усередині картки: без власних бокових полів (їх дає картка), ✕ — 44×44.
   handleRowInside: {
@@ -490,6 +554,11 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
+  },
+  closeChipTarget: {
+    width: 44,
+    height: 44,
+    marginRight: 0,
   },
   handle: {
     width: 36,

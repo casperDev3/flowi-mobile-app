@@ -1,11 +1,12 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Empty, Field } from '@/components/health/FormBits';
+import { useUndoToast } from '@/components/shared/UndoToast';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useScreenView } from '@/hooks/use-screen-view';
@@ -51,6 +52,9 @@ export default function MedsScreen() {
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [times, setTimes] = useState('08:00');
+  // ST-HLTH-MEDS-02: той самий аркуш редагує наявні ліки (editingId != null).
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const { show: showUndo, element: undoElement } = useUndoToast(false);
   const canCreate = name.trim().length > 0 && parseTimes(times).length > 0;
 
   useEffect(() => {
@@ -70,9 +74,29 @@ export default function MedsScreen() {
     void saveSynced(MEDS_KEY, meds).catch(e => { if (__DEV__) console.warn('[meds] save failed:', e); });
   }, [meds, initialized]);
 
+  const closeSheet = () => { setAdd(false); setEditingId(null); setName(''); setDose(''); setTimes('08:00'); };
+
+  const openEdit = (m: Medication) => {
+    setEditingId(m.id); setName(m.name); setDose(m.dose ?? ''); setTimes(m.times.join(', ')); setAdd(true);
+  };
+
   const create = async () => {
     const t = parseTimes(times);
     if (!name.trim() || !t.length) return;
+    if (editingId) {
+      const prev = meds.find(m => m.id === editingId);
+      if (!prev) { closeSheet(); return; }
+      let notifIds = prev.notifIds ?? [];
+      if (prev.active) {
+        // Перепланування: старі нагадування знімаємо, нові ставимо під новий час/назву.
+        await cancelMedReminders(medNotifIds(prev));
+        notifIds = await scheduleMedReminders(prev.id, t, name.trim(), tr.takeNow);
+        setReminderBlocked(notifIds.length === 0);
+      }
+      setMeds(p => p.map(m => m.id === editingId ? { ...m, name: name.trim(), dose: dose.trim() || undefined, times: t, notifIds } : m));
+      closeSheet();
+      return;
+    }
     const id = genId();
     // ERR-10: порожній масив — це відмова планувальника (вимкнені сповіщення
     // або не дано дозвіл), а не «нагадувань не просили». Раніше він мовчки
@@ -85,18 +109,33 @@ export default function MedsScreen() {
     };
     setMeds(p => [med, ...p]);
     track(Events.PreventionReminderSet, { times: t.length });
-    setName(''); setDose(''); setTimes('08:00'); setAdd(false);
+    closeSheet();
   };
 
-  const take = (id: string) =>
-    setMeds(p => p.map(m => m.id === id ? { ...m, log: [...m.log, { date: new Date().toISOString(), takenAt: new Date().toISOString() }] } : m));
+  const take = (id: string) => {
+    const stamp = new Date().toISOString();
+    setMeds(p => p.map(m => m.id === id ? { ...m, log: [...m.log, { date: stamp, takenAt: stamp }] } : m));
+    const med = meds.find(m => m.id === id);
+    // ST-HLTH-MEDS-02: помилковий «Прийнято» знімається з тосту — прибираємо саме цей запис логу.
+    showUndo(`${tr.taken}: ${med?.name ?? ''}`, () => {
+      setMeds(p => p.map(m => m.id === id ? { ...m, log: m.log.filter(l => l.takenAt !== stamp) } : m));
+    });
+  };
 
   // Скасовуємо за ДЕТЕРМІНОВАНИМИ id, а не лише за m.notifIds: поле локальне
   // для пристрою і після синку з іншого пристрою його може не бути взагалі,
   // тоді як нотифікація в ОС стоїть і далі дзвонить (DI-05).
   const medNotifIds = (m: Medication) => (m.notifIds?.length ? m.notifIds : m.times.map((_, i) => `med_${m.id}_${i}`));
 
-  const remove = async (m: Medication) => { await cancelMedReminders(medNotifIds(m)); setMeds(p => p.filter(x => x.id !== m.id)); };
+  const removeNow = async (m: Medication) => { await cancelMedReminders(medNotifIds(m)); setMeds(p => p.filter(x => x.id !== m.id)); };
+
+  // HEALTH-MEDS-DELETE: видалення стирає й лог дотримання — лише після підтвердження.
+  const remove = (m: Medication) => {
+    Alert.alert(tr.deletePermanently, m.name, [
+      { text: tr.cancel, style: 'cancel' },
+      { text: tr.delete, style: 'destructive', onPress: () => { void removeNow(m); } },
+    ]);
+  };
 
   const toggleActive = async (m: Medication) => {
     if (m.active) {
@@ -163,12 +202,13 @@ export default function MedsScreen() {
                   <View style={{ width: 38, height: 38, borderRadius: 999, backgroundColor: ACC + '20', alignItems: 'center', justifyContent: 'center' }}>
                     <IconSymbol name="pills.fill" size={18} color={ACC} />
                   </View>
-                  <View style={{ flex: 1, marginLeft: 10 }}>
+                  <TouchableOpacity style={{ flex: 1, marginLeft: 10 }} onPress={() => openEdit(m)}
+                    accessibilityRole="button" accessibilityLabel={`${tr.edit}: ${m.name}`}>
                     <Text style={{ color: c.text, fontSize: 15, fontFamily: fontFamily.semibold }}>{m.name}</Text>
                     <Text style={{ color: c.sub, fontSize: 12, marginTop: 2 }}>
                       {m.dose ? `${m.dose} · ` : ''}{m.times.join(', ')} · {tr.adherence} {medAdherence(m)}%
                     </Text>
-                  </View>
+                  </TouchableOpacity>
                   <TouchableOpacity onPress={() => remove(m)} accessibilityRole="button" accessibilityLabel={`${tr.delete}: ${m.name}`} style={s.removeBtn}>
                     <IconSymbol name="trash" size={16} color={c.sub} />
                   </TouchableOpacity>
@@ -193,21 +233,22 @@ export default function MedsScreen() {
           })}
         </ScrollView>
       </SafeAreaView>
+      {undoElement}
 
-      <Modal visible={add} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAdd(false)}>
+      <Modal visible={add} transparent animationType="fade" statusBarTranslucent onRequestClose={closeSheet}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-          <Pressable accessible={false} style={[s.overlay, wm.overlay]} onPress={() => setAdd(false)}>
+          <Pressable accessible={false} style={[s.overlay, wm.overlay]} onPress={closeSheet}>
             <Pressable onPress={e => e.stopPropagation()} style={[s.sheetWrap, wm.column]} accessible={false} accessibilityViewIsModal importantForAccessibility="yes">
               <View style={[s.sheet, sheetSurface, { ...gs.strong }]}>
                 {/* Брудне скло (Layout System v2.4): аркуш поверх вмісту не просвічує. */}
                 <OverlayMaterial isDark={isDark} radius={24} />
                 <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-                <Text style={[s.sheetTitle, { color: c.text }]}>{tr.addMed}</Text>
+                <Text style={[s.sheetTitle, { color: c.text }]}>{editingId ? tr.edit : tr.addMed}</Text>
                 <Field label={tr.medName} value={name} onChange={setName} placeholder="Вітамін D" autoFocus c={c} />
                 <Field label={tr.medDose} value={dose} onChange={setDose} placeholder="2000 МО" c={c} />
                 <Field label={tr.medTimes} value={times} onChange={setTimes} placeholder="08:00, 20:00" c={c} />
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 20 }}>
-                  <TouchableOpacity onPress={() => setAdd(false)} style={[s.btn, { ...gs.subtle, flex: 1 }]}>
+                  <TouchableOpacity onPress={closeSheet} style={[s.btn, { ...gs.subtle, flex: 1 }]}>
                     <Text style={{ color: k.action.secondaryText, fontFamily: fontFamily.semibold }}>{tr.cancel}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity disabled={!canCreate} accessibilityState={{ disabled: !canCreate }} onPress={create} style={[s.btn, { flex: 2, backgroundColor: canCreate ? k.action.primary : k.state.disabledBg }]}>

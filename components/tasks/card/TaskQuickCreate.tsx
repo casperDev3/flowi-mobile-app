@@ -27,6 +27,7 @@ import { cardStyles, type CardColors } from './primitives';
 import { fontFamily, radius } from '@/constants/theme';
 import { useDS } from '@/hooks/use-ds';
 import { glassOf, glassRim } from '@/components/shared/dsTheme';
+import { WsLocalOnlyToggle } from '@/components/tasks/WsTaskBadge';
 
 export interface QuickCreateProject {
   id: string;
@@ -47,6 +48,12 @@ export interface TaskQuickCreateProps {
   onMore: () => void;
   /** Простір проєкту: проєкт задано самим простором — чип лише показує його. */
   projectLocked?: boolean;
+  /**
+   * «Лише в Flowi» (worksection-2way §C4): перемикач показується, лише коли
+   * обраний проєкт — дзеркало Worksection. Значення екран додає при створенні
+   * через `localOnlyCreateFields`.
+   */
+  localOnly?: { value: boolean; onChange: (v: boolean) => void };
   colors: CardColors;
   isDark: boolean;
   locale: string;
@@ -58,7 +65,7 @@ export const FOCUS_DELAY_MS = 320;
 
 export function TaskQuickCreate({
   editor, pickableProjects, projects, projectCreateOption, sprints = NO_SPRINTS, today, onSave, onMore,
-  projectLocked = false, colors: c, isDark, locale,
+  projectLocked = false, localOnly, colors: c, isDark, locale,
 }: TaskQuickCreateProps) {
   const { tr } = useI18n();
   const { t } = useDS();
@@ -158,6 +165,8 @@ export function TaskQuickCreate({
           />
         ) : null}
       </View>
+
+      {localOnly ? <WsLocalOnlyToggle projectId={projectId} value={localOnly.value} onChange={localOnly.onChange} colors={c} /> : null}
 
       <View style={st.buttons}>
         <TouchableOpacity

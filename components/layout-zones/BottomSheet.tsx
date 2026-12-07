@@ -23,7 +23,7 @@
 import { NavigationContext } from '@react-navigation/native';
 import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
+  Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View, useWindowDimensions,
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -62,15 +62,16 @@ export interface BottomSheetProps {
   accessibilityLabel?: string;
   testID?: string;
   /**
-   * Власна ✕ у рядку ручки (за замовч. так). false — коли шапка вмісту вже
-   * має свою ✕ (TaskDetailHeader): дві кнопки закриття поруч — шум.
+   * Власна ✕ у рядку ручки (SHEET-DOUBLE-X: за замовч. НІ). Вміст аркуша
+   * майже завжди має власну ✕ у шапці (TaskDetailHeader тощо), і дві кнопки
+   * закриття поруч — шум. ZoneLayout передає прапорець явно (dynamicChrome).
    */
   showClose?: boolean;
 }
 
 export function BottomSheet({
   visible, onClose, children, header, footer, peek = zone.sheetPeek, full = zone.sheetFull,
-  scrollRef, scroll = true, accessibilityLabel, testID, showClose = true,
+  scrollRef, scroll = true, accessibilityLabel, testID, showClose = false,
 }: BottomSheetProps) {
   const reduced = useReducedMotion() ?? false;
   const { height: winH } = useWindowDimensions();
@@ -78,6 +79,20 @@ export function BottomSheet({
   const { t } = useDSTheme();
   const { tr } = useI18n();
   const s = useZoneStrings();
+
+  // SHEET-SAFE-AREA: поки клавіатура піднята, KeyboardAvoidingView штовхає
+  // аркуш угору на її висоту — без стелі верх заїжджав під статус-бар.
+  // Стеля = вікно − клавіатура − верхній інсет − 8; тіло прокручується, низ
+  // (дії) лишається над клавіатурою.
+  const [kbH, setKbH] = useState(0);
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const a = Keyboard.addListener(showEvt, e => setKbH(e.endCoordinates?.height ?? 0));
+    const b = Keyboard.addListener(hideEvt, () => setKbH(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  const kbMaxH = kbH > 0 ? Math.max(160, winH - kbH - insets.top - 8) : undefined;
 
   const peekH = Math.round(winH * peek);
   const fullH = Math.round(Math.min(winH * full, winH - insets.top - 8));
@@ -233,7 +248,7 @@ export function BottomSheet({
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={st.kav}
           pointerEvents="box-none">
-          <Animated.View style={[st.sheetBox, sheetStyle]}>
+          <Animated.View style={[st.sheetBox, kbMaxH != null && { maxHeight: kbMaxH }, sheetStyle]}>
             <OverlaySurface
               testID={testID}
               accessibilityViewIsModal

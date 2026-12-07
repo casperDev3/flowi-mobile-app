@@ -55,6 +55,8 @@ import {
   setOutboxStreamResolver,
   setProjectSyncNotifier,
 } from './synced-storage';
+import { summariesByProject, type ProjectIntegrationSummary } from '@/utils/integrationDisplay';
+import { wsGuardOutgoingTask } from '@/utils/wsTask';
 import { cachedWorkspaceConfig, getWorkspaceIncompatibility, loadWorkspaceConfig, subscribeWorkspaceIncompatibility } from './workspace';
 import {
   computeMyProjectIds,
@@ -89,6 +91,12 @@ export interface ProjectSummary {
   created_at: string;
   updated_at: string;
   archived_at: string | null;
+  /**
+   * Привʼязка дзеркала Worksection (worksection-2way §M1) або null. Кешується
+   * разом зі зведенням у `workspace_projects`, тож бейдж, опції відображення
+   * й `wsEditors` працюють і офлайн. Відсутнє — старий сервер.
+   */
+  integration?: ProjectIntegrationSummary | null;
 }
 
 export async function getWorkspaceProjects(): Promise<ProjectSummary[]> {
@@ -609,6 +617,25 @@ async function buildProjectMutation(item: OutboxItem, revisions: SyncRevisionMap
 }
 
 /**
+ * worksection-2way §B3.2: upsert WS-задачі живої привʼязки не змінює
+ * read-only полів (опис, чекліст, старт, `external*`, `integration`, …) —
+ * інакше сервер відхиляє весь запис (`external_fields_read_only`). Екрани
+ * поза картками дзеркала пишуть задачі звичайними правилами (напр. «готово»
+ * закриває чекліст), тож тут ці поля повертаються до останньої серверної
+ * версії (`recovery_base`). Сховище читається лише коли в пачці є
+ * WS-задача; локальний запис не змінюється — його виправить наступний pull.
+ */
+async function guardWsMirrorMutations(projectId: string, mutations: ProjectMutation[]): Promise<void> {
+  const candidates = mutations.filter(m => m.collection === 'tasks' && m.operation === 'upsert'
+    && (m.data.integration as { provider?: unknown } | undefined)?.provider === 'worksection');
+  if (!candidates.length) return;
+  const summaries = summariesByProject(await getWorkspaceProjects());
+  if (!summaries[projectId]) return;
+  const bases = await loadData<Record<string, Record<string, unknown>>>(`recovery_base:${projectId}:tasks`, {});
+  for (const m of candidates) m.data = wsGuardOutgoingTask(projectId, m.data, bases[m.local_id], summaries);
+}
+
+/**
  * Застосовує рядки одного проєктного pull до тих самих локальних ключів, що й
  * особистий обмін (`tasks`, `meetings`, …), плюс `comments`/`project_budgets`
  * — колекції, що існують лише в потоці проєкту. Dirty-wins: рядок, який
@@ -1022,6 +1049,7 @@ async function runProjectSync(projectId: string): Promise<void> {
       else if (item.mutation_id) staleIds.add(item.mutation_id);
     }
     if (staleIds.size) await removeMutationsFromOutbox(staleIds);
+    await guardWsMirrorMutations(projectId, mutations);
 
     let result = await exchangeProject(projectId, state.cursor, mutations, state.revisions);
 

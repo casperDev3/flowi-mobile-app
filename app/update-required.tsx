@@ -22,7 +22,7 @@
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { MeshBackground } from '@/components/ds';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -41,6 +41,11 @@ import {
 } from '@/store/api-config';
 import { useI18n } from '@/store/i18n';
 import { refreshWorkspaceCompatibility } from '@/store/workspace';
+import { loadData } from '@/store/storage';
+
+// Той самий ключ, що OUTBOX_KEY у store/synced-storage.ts; читаємо напряму,
+// щоб екран (і його тести) не тягнули рушій синхронізації.
+const OUTBOX_STORAGE_KEY = 'sync_outbox';
 
 export const NEW_APP_ID = 'app.flowi.mobile';
 
@@ -84,6 +89,33 @@ export default function UpdateRequiredScreen() {
   const [stillOutdated, setStillOutdated] = useState(false);
 
   useEffect(() => subscribeWorkspaceIncompatibility(setIncompat), []);
+
+  // ST-UPD-01: сервер не приймає цю збірку, тож черга змін не поїде, доки
+  // застосунок не оновлено. Даємо вивантажити дані у файл.
+  const [pendingCount, setPendingCount] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void loadData<unknown[]>(OUTBOX_STORAGE_KEY, [])
+      .then((rows) => { if (alive) setPendingCount(Array.isArray(rows) ? rows.length : 0); })
+      .catch((e) => { if (__DEV__) console.warn('[update-required] outbox read failed', e); });
+    return () => { alive = false; };
+  }, []);
+  const exportData = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      // Лінивий require: модуль екрана даних важкий, а тут потрібен лише за дотиком.
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { exportAllDataJson } = require('./data') as typeof import('./data');
+      const shared = await exportAllDataJson();
+      if (!shared) Alert.alert(tr.uxUpdExportSavedTitle, tr.uxUpdExportSavedMsg);
+    } catch {
+      Alert.alert(tr.error, tr.uxUpdExportFailed);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // Несумісність знято (оновились / адмін опустив мінімум) — назад у застосунок.
   useEffect(() => {
@@ -160,6 +192,26 @@ export default function UpdateRequiredScreen() {
             )}
           </TouchableOpacity>
           {stillOutdated && <Text style={[styles.hint, { color: c.subStrong }]}>{tr.updateRequiredStillOutdated}</Text>}
+
+          {pendingCount > 0 && (
+            <>
+              <Text style={[styles.hint, { color: c.subStrong }]}>
+                {tr.uxUpdPendingHint.replace('{count}', String(pendingCount))}
+              </Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => void exportData()}
+                disabled={exporting}
+                style={[styles.secondary, { borderColor: c.border }]}
+              >
+                {exporting ? (
+                  <ActivityIndicator color={c.text} />
+                ) : (
+                  <Text style={[styles.secondaryText, { color: c.text }]}>{tr.uxUpdExportJson}</Text>
+                )}
+              </TouchableOpacity>
+            </>
+          )}
 
           <TouchableOpacity accessibilityRole="link" onPress={() => router.push('/workspace?change=1')} style={styles.link}>
             <Text style={[styles.linkText, { color: c.sub }]}>{tr.updateRequiredChangeWorkspace}</Text>

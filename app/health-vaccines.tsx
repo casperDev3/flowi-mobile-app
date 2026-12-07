@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text,
+  Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -53,7 +53,10 @@ export default function VaccinesScreen() {
   const [date, setDate] = useState(localDateKey(new Date()));
   const [doseNo, setDoseNo] = useState('');
   const [nextDate, setNextDate] = useState('');
-  const canCreate = name.trim().length > 0;
+  // ST-HLTH-CHK-01: нерозбірна дата більше не «мовчки» блокує збереження — видно помилку, кнопка неактивна.
+  const dateInvalid = !localDateInputToIso(date);
+  const nextDateInvalid = nextDate.trim().length > 0 && !localDateInputToIso(nextDate);
+  const canCreate = name.trim().length > 0 && !dateInvalid && !nextDateInvalid;
 
   useEffect(() => {
     loadDataResult<Vaccine[]>(VACCINES_KEY, []).then(r => {
@@ -97,10 +100,18 @@ export default function VaccinesScreen() {
 
   // Колбек мусить бути стабільним і приймати елемент аргументом — інакше
   // нова стрілка на кожен ререндер зводить React.memo картки нанівець.
-  const remove = useCallback(async (item: Vaccine) => {
+  const removeNow = useCallback(async (item: Vaccine) => {
     await cancelById(item.notifId);
     setItems(p => p.filter(x => x.id !== item.id));
   }, []);
+
+  // ST-HLTH-CHK-01: видалення — лише після підтвердження.
+  const remove = useCallback((item: Vaccine) => {
+    Alert.alert(tr.deletePermanently, item.name, [
+      { text: tr.cancel, style: 'cancel' },
+      { text: tr.delete, style: 'destructive', onPress: () => { void removeNow(item); } },
+    ]);
+  }, [removeNow, tr]);
 
   const keyExtractor = useCallback((item: Vaccine) => item.id, []);
   const renderItem = useCallback(({ item }: { item: Vaccine }) => (
@@ -164,8 +175,10 @@ export default function VaccinesScreen() {
                 <Text style={[s.sheetTitle, { color: c.text }]}>{tr.addVaccine}</Text>
                 <Field label={tr.title} value={name} onChange={setName} placeholder="Грип / COVID-19" autoFocus c={c} />
                 <Field label={tr.date} value={date} onChange={setDate} placeholder="2026-06-29" c={c} />
+                {dateInvalid ? <Text style={{ color: k.status.danger, fontSize: 12, marginTop: 4 }} accessibilityLiveRegion="polite">{tr.invalidDateInput}</Text> : null}
                 <Field label={tr.doseNo} value={doseNo} onChange={setDoseNo} placeholder="1" keyboardType="number-pad" c={c} />
                 <Field label={tr.nextDate} value={nextDate} onChange={setNextDate} placeholder="2027-06-29" c={c} />
+                {nextDateInvalid ? <Text style={{ color: k.status.danger, fontSize: 12, marginTop: 4 }} accessibilityLiveRegion="polite">{tr.invalidDateInput}</Text> : null}
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 20 }}>
                   <TouchableOpacity onPress={() => setAdd(false)} style={[s.btn, { ...gs.subtle, flex: 1 }]}>
                     <Text style={{ color: k.action.secondaryText, fontFamily: fontFamily.semibold }}>{tr.cancel}</Text>

@@ -149,7 +149,7 @@ test('«Продовжено»: новий цикл і історія; тран�
   // Синк повз екран дописав ще одну підписку — стан екрана про неї не знає.
   mockStore.set('subscriptions', JSON.stringify([NETFLIX, SPOTIFY]));
 
-  await pressByLabel(tree, `${tr.subPayNow}: Netflix`);
+  await pressByLabel(tree, `${tr.uxFinSubRenewShort}: Netflix`);
   const input = tree.root.findAll((n: any) => n.props?.accessibilityLabel === tr.subRenewAmount && typeof n.props.onChangeText === 'function')[0];
   await act(async () => { input.props.onChangeText('12,5'); });
   await pressByLabel(tree, tr.subRenewConfirm);
@@ -269,7 +269,7 @@ test('«Продовжено» після продовження на іншом
   const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   seed({ subscriptions: [NETFLIX] });
   const tree = await mount();
-  await pressByLabel(tree, `${tr.subPayNow}: Netflix`);
+  await pressByLabel(tree, `${tr.uxFinSubRenewShort}: Netflix`);
 
   // Поки підтвердження відкрите, синк приніс продовження з вебу.
   const renewedDate = addDaysKey(NETFLIX.nextPaymentDate, 30);
@@ -387,7 +387,7 @@ test('«Оплачено» з деталі: зміна рахунку на то�
   mockParams = { open: 'sub-a' };
   seed({ subscriptions: [{ ...NETFLIX, accountId: 'acc-uah' }], transactions: [], accounts: [USD_ACCOUNT, UAH_ACCOUNT] });
   const tree = await mount();
-  await pressByLabel(tree, tr.payAction);
+  await pressByLabel(tree, tr.uxFinSubPayFromAccount);
   await act(async () => { await new Promise(r => setTimeout(r, 350)); });
   await flush();
   // Своя гривнева картка — типова; історії немає, тож оцінки теж немає.

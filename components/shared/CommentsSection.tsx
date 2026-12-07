@@ -55,6 +55,8 @@ export interface CommentsSectionProps {
   isOwner: boolean;
   currentUserId: string | null;
   readOnly?: boolean;
+  /** Ціль — WS-задача дзеркала: редагування й видалення приховано (worksection-2way §14). */
+  appendOnly?: boolean;
   colors: CommentsSectionColors;
   isDark: boolean;
   locale: string;
@@ -73,7 +75,7 @@ function initials(name: string): string {
 }
 
 export function CommentsSection({
-  projectId, targetType, targetId, isOwner, currentUserId, readOnly = false, colors: c, isDark, locale, tr,
+  projectId, targetType, targetId, isOwner, currentUserId, readOnly = false, appendOnly = false, colors: c, isDark, locale, tr,
 }: CommentsSectionProps) {
   const t = dsTheme(isDark);
   const [all, setAll] = useState<Comment[]>([]);
@@ -190,8 +192,9 @@ export function CommentsSection({
         <Text style={{ color: c.sub, fontSize: 13, textAlign: 'center', marginVertical: 16 }}>{tr.commentsEmpty}</Text>
       ) : (
         comments.map(comment => {
-          const editable = !readOnly && !!currentUserId && canEditComment(comment, currentUserId);
-          const deletable = !readOnly && !!currentUserId && canDeleteComment(comment, currentUserId, isOwner);
+          const editable = !readOnly && !!currentUserId && canEditComment(comment, currentUserId, appendOnly);
+          const deletable = !readOnly && !!currentUserId && canDeleteComment(comment, currentUserId, isOwner, appendOnly);
+          const author = comment.authorId ? nameFor(comment.authorId) : (comment.externalAuthor?.name ?? '—');
           const when = new Date(comment.createdAt);
           return (
             <View key={comment.id} style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
@@ -199,11 +202,11 @@ export function CommentsSection({
                 width: 26, height: 26, borderRadius: 13, backgroundColor: c.accent + '26',
                 alignItems: 'center', justifyContent: 'center', marginTop: 2,
               }}>
-                <Text style={{ color: c.accent, fontSize: 10, fontFamily: fontFamily.semibold }}>{initials(nameFor(comment.authorId))}</Text>
+                <Text style={{ color: c.accent, fontSize: 10, fontFamily: fontFamily.semibold }}>{initials(author)}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
-                  <Text style={{ color: c.text, fontSize: 12, fontFamily: fontFamily.semibold }}>{nameFor(comment.authorId)}</Text>
+                  <Text style={{ color: c.text, fontSize: 12, fontFamily: fontFamily.semibold }}>{author}</Text>
                   <Text style={{ color: c.sub, fontSize: 11 }}>
                     {when.toLocaleDateString(locale, { day: 'numeric', month: 'short' })}{' '}
                     {when.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}
@@ -238,6 +241,13 @@ export function CommentsSection({
                         )
                       ))}
                     </Text>
+                    {Array.isArray(comment.todo) && comment.todo.length ? (
+                      <View style={{ marginTop: 4, gap: 2 }}>
+                        {comment.todo.map((item, i) => (
+                          <Text key={i} style={{ color: c.text, fontSize: 13, lineHeight: 18 }}>☐ {item}</Text>
+                        ))}
+                      </View>
+                    ) : null}
                     {(editable || deletable) ? (
                       <View style={{ flexDirection: 'row', gap: 16, marginTop: 4 }}>
                         {editable ? (

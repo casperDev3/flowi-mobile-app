@@ -6,7 +6,7 @@
  * композиція ActionBar (однакові 44pt і проміжки), фільтри — ActionChip.
  */
 import React, { useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 
 import { CommentsSection } from '@/components/shared/CommentsSection';
 import { ActionBar, ActionButton, ActionChip } from '@/components/shared/ActionBar';
@@ -24,6 +24,8 @@ import { projectShellColors } from './ProjectScreenShell';
 import { ProjectTaskSheet } from './ProjectTaskSheet';
 import { TeamInput } from './TeamTaskPanel';
 import { saveProjectRecord, useProjectRecords } from './useProjectRecords';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { localOnlyCreateFields, wsCreateHint } from '@/utils/wsTask';
 import { fontFamily, radius, shadow, type } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
 import { FilterBar, FilterSearch, MeshBackground, Segmented, useFiltersV25 } from '@/components/ds';
@@ -33,6 +35,8 @@ type Filter = 'all' | 'topic' | 'chat' | 'archive';
 export function ProjectDiscussions({ projectId, initialId }: { projectId: string; initialId?: string }) {
   const { user } = useAuth();
   const uid = String(user?.id ?? '');
+  // C4: обговорення → задача в дзеркальному WS-проєкті — типово у WS, з підказкою.
+  const wsIntegrations = useProjectIntegrations();
   const role = useProjectRole(projectId);
   const { tr, lang } = useI18n();
   const dark = useColorScheme() === 'dark';
@@ -177,9 +181,12 @@ export function ProjectDiscussions({ projectId, initialId }: { projectId: string
             icon="plus"
             tone="primary"
             onPress={() => void run(async () => {
-              const task: Task = { id: `topic-task-${Date.now()}`, projectId, title: room.title, description: room.body, status: 'active', subtasks: [], createdAt: new Date().toISOString(), createdBy: uid };
+              const task: Task = { id: `topic-task-${Date.now()}`, projectId, title: room.title, description: room.body, status: 'active', subtasks: [], createdAt: new Date().toISOString(), createdBy: uid,
+                ...localOnlyCreateFields(projectId, wsIntegrations, uid || null, false) };
               await saveProjectRecord('tasks', task);
               await saveProjectRecord('discussions', { ...room, taskIds: [...(room.taskIds ?? []), task.id] });
+              const hint = wsCreateHint(projectId, wsIntegrations, uid || null);
+              if (hint) Alert.alert(tr.pdCreateTask, hint === 'ws' ? tr.integrationsHub.wsCreateToWs : tr.integrationsHub.wsCreateLocalForced);
             })}
             colors={c}
           />

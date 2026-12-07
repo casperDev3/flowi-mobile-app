@@ -386,13 +386,12 @@ export function useHealthEntries() {
       return;
     }
     _authRequested = true;
-    // iOS: діалог HealthKit показується на першому відкритті розділу (як і
-    // раніше; повторно iOS його не показує). Android: дозволи Health Connect
-    // просимо лише кнопкою «Підключити» — тут тільки питаємо, що вже дали.
-    const request = Platform.OS === 'ios' ? healthSource.requestAccess() : Promise.resolve(true);
-    request.then(async ok => {
+    // HEALTHKIT-PRIMING: системний діалог більше не вистрибує сам на першому
+    // відкритті розділу — його показує лише кнопка «Підключити» (requestHkAccess).
+    // Тут тільки питаємо стан; 'denied' на iOS = «ще не питали», читати нема що.
+    Promise.resolve(true).then(async () => {
       const access = await healthSource.getAccess();
-      _hkAuthorized = ok && access !== 'unavailable';
+      _hkAuthorized = access === 'granted' || access === 'unknown';
       _hkAccess = access;
       setHkAuthorized(_hkAuthorized);
       setHkAccess(access);
@@ -445,6 +444,19 @@ export function useHealthEntries() {
     if (canRead) void syncHealthKit(false);
   }, [initialized, reload, canRead, syncHealthKit]));
 
+  // HEALTHKIT-PRIMING: доступ могли надати з «Apple Health» (інший екземпляр
+  // хука) або з Налаштувань — без запиту перечитуємо стан на кожен фокус.
+  useFocusEffect(useCallback(() => {
+    if (!SOURCE_AVAILABLE || !healthSource || hkAuthorized) return;
+    void healthSource.getAccess().then(access => {
+      const ok = access === 'granted' || access === 'unknown';
+      _hkAccess = access;
+      _hkAuthorized = ok;
+      setHkAccess(access);
+      setHkAuthorized(ok);
+    }).catch(e => { if (__DEV__) console.warn('[health] access recheck failed:', e); });
+  }, [hkAuthorized]));
+
   // Зберігати записи після ініціалізації.
   // .catch обовʼязковий: saveSynced тепер відхиляється StorageWriteBlockedError,
   // якщо ключ позначений як «не прочитався».
@@ -454,13 +466,32 @@ export function useHealthEntries() {
   }, [entries, initialized]);
 
   // ─── Дії ────────────────────────────────────────────────────────────────
-  const addEntry = useCallback((e: NewEntry) => {
-    setEntries(p => [{ id: genId(), date: new Date().toISOString(), ...e }, ...p]);
+  /**
+   * ST-HLTH-ENTRY-01: `date` (ISO) — запис заднім числом. Повертає id, щоб
+   * екран міг запропонувати «Скасувати».
+   */
+  const addEntry = useCallback((e: NewEntry, date?: string): string => {
+    const id = genId();
+    setEntries(p => [{ id, date: date ?? new Date().toISOString(), ...e }, ...p]);
     track(Events.HealthEntryAdded, { type: e.type });
+    return id;
   }, []);
 
-  const addQuick = useCallback((type: EntryType, value: number) => {
-    setEntries(p => [{ id: genId(), type, value, date: new Date().toISOString() }, ...p]);
+  /** HEALTH-QUICK-UNDO: повертає id, тост «Скасувати» прибирає саме цей запис. */
+  const addQuick = useCallback((type: EntryType, value: number): string => {
+    const id = genId();
+    setEntries(p => [{ id, type, value, date: new Date().toISOString() }, ...p]);
+    return id;
+  }, []);
+
+  /** ST-HLTH-ENTRY-01: правка значення/дати наявного запису. */
+  const updateEntry = useCallback((id: string, patch: Partial<NewEntry> & { date?: string }) => {
+    setEntries(p => p.map(e => (e.id === id ? { ...e, ...patch } : e)));
+  }, []);
+
+  /** Відкат щойно доданого вручну запису (без тумбстоуна автоданих). */
+  const removeEntry = useCallback((id: string) => {
+    setEntries(p => p.filter(e => e.id !== id));
   }, []);
 
   /**
@@ -617,7 +648,7 @@ export function useHealthEntries() {
     cal,
     charts: { cal: calChart, weight: weightChart, steps: stepsChart, sleep: sleepChart },
     last7, prevWeight,
-    addEntry, addQuick, deleteEntry,
+    addEntry, addQuick, deleteEntry, updateEntry, removeEntry,
     /** Одноразове прибирання ваги: N прибраних повторів (null — нічого показувати). */
     weightCleanupRemoved,
     dismissWeightCleanup: () => setWeightCleanupRemoved(null),

@@ -11,8 +11,9 @@
  *     `/invite/training`, `flowi://invite|menu-invite|training-invite`, аліас
  *     `ftrackingapp://…`) → відповідний екран: він сам розбирається з
  *     workspace і входом.
- *  3. Сторінки кабінету `https://app.flowi.com.ua/app/**` і форми реєстру
- *     сервера (`flowi://project/…`, `ftrackingapp://meeting/…`) → намір
+ *  3. Сторінки кабінету `https://app.flowi.com.ua/<розділ>/…` (голі `/tasks`,
+ *     `/p/<id>/board`, `/`; легасі `/app/**` теж — префікс зрізається) і форми
+ *     реєстру сервера (`flowi://project/…`, `ftrackingapp://meeting/…`) → намір
  *     (store/deep-link-intent.ts) + `/open-link`: той екран дочекається
  *     сесії, перевірить доступ до проєкту й лише тоді відкриє ціль. Гість
  *     іде на вхід, а намір переживає вхід.

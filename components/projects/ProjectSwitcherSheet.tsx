@@ -27,6 +27,7 @@ import { fontFamily, radius, shadow } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
 import { OverlayMaterial } from '@/components/ds/OverlayMaterial';
 import { glassOf, glassRim } from '@/components/shared/dsTheme';
+import { WsProjectBadge } from '@/components/tasks/WsTaskBadge';
 
 export interface ProjectSwitcherColors {
   text: string;
@@ -55,6 +56,8 @@ function ProjectRow({ project, active, onPress, c }: RowProps) {
       <Text numberOfLines={1} style={{ flex: 1, color: c.text, fontSize: 14, fontFamily: active ? fontFamily.semibold : fontFamily.medium }}>
         {project.name}
       </Text>
+      {/* worksection-2way §M2: дзеркальний WS-проєкт. */}
+      <WsProjectBadge projectId={project.id} size="small" interactive={false} />
       {active ? <IconSymbol name="checkmark" size={14} color={c.text} /> : null}
     </TouchableOpacity>
   );

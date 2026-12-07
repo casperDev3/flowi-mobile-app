@@ -108,7 +108,10 @@ export function AccountsTab({
       icon="creditcard.fill"
       accent="lime">
       {/* Підсумок валюти — великі тонкі табличні цифри (Omni KPI). */}
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}
+      {/* Без adjustsFontSizeToFit: у BentoCard текст не має визначеної
+          ширини на першому проході, і iOS стискав суму до мікроскопічного
+          кегля (NAT-IPH-FIN-05). Довга сума переноситься на другий рядок. */}
+      <Text numberOfLines={2}
         style={{ ...dsType.displaySm, fontFamily: fontFamily.light, color: t.text.primary, marginBottom: 10 }}>{signed(overview.totalByCurrency[code] ?? 0, code)}</Text>
       {list.map(row)}
     </BentoCard>

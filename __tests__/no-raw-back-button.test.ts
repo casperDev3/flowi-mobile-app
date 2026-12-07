@@ -49,6 +49,18 @@ function isRawBackButton(block: string): boolean {
   return /["']chevron\.left["']/.test(block) && /router\.back\(\)|navigation\.goBack\(\)/.test(block);
 }
 
+/**
+ * Свідомі винятки — лише ПЛАНШЕТНИЙ запасний вихід, коли ScreenHeaderNav
+ * вирішив «не Назад» (крихти або пункт сайдбара), а екран без стрілки лишається
+ * глухим. Кожен — з ID знахідки; новий виняток — лише з погодження власника.
+ */
+const ALLOWED: Record<string, string> = {
+  // Крихти 12pt замість «Назад» — важко влучити; стрілка 44pt лише коли headerLead !== 'back'.
+  'app/finance-stats.tsx': 'NAT-IPAD-FIN-04',
+  // Розділ із сайдбара, але сюди приходять з «Активності» — стрілка лише на isWide.
+  'app/workouts.tsx': 'NAT-IPAD-HEALTH-09',
+};
+
 describe('жоден екран не вшиває «Назад» у HeaderButton в обхід ScreenHeader', () => {
   it('детектор ловить старий шаблон (settings-modules до виправлення)', () => {
     const legacy = `
@@ -80,11 +92,20 @@ describe('жоден екран не вшиває «Назад» у HeaderButton
     for (const dir of DIRS) {
       for (const file of walk(path.join(ROOT, dir))) {
         const src = fs.readFileSync(file, 'utf8');
+        const rel = path.relative(ROOT, file).split(path.sep).join('/');
+        if (ALLOWED[rel]) continue;
         if (headerButtonBlocks(src).some(isRawBackButton)) {
-          offenders.push(path.relative(ROOT, file));
+          offenders.push(rel);
         }
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('винятки ще актуальні (файл існує і справді має запасну стрілку)', () => {
+    for (const rel of Object.keys(ALLOWED)) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      expect(headerButtonBlocks(src).some(isRawBackButton)).toBe(true);
+    }
   });
 });

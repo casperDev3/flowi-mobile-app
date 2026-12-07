@@ -18,7 +18,7 @@
  * її, як і обіцяє useTabBarInset().
  */
 import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -47,9 +47,17 @@ import { formatClock } from '@/utils/durationFormat';
 import { haptic } from '@/utils/haptics';
 import { elapsedSince } from '@/utils/taskTimer';
 import { OverlayMaterial } from '@/components/ds';
+import { reportTimersBarInset } from '@/components/shared/UndoToast';
 import { useGlassStyles } from '@/components/finance/finPalette';
 
 const BAR_BODY_HEIGHT = 44;
+/** Стоп одного таймера — 44pt (мінімальна ціль дотику), на всю висоту смуги. */
+const STOP_TARGET = BAR_BODY_HEIGHT;
+/**
+ * Висота смуги для відступів поверх неї (UndoToast, FAB) — та сама константа
+ * з constants/nav, реекспорт поруч із компонентом.
+ */
+export { ACTIVE_TIMERS_BAR_HEIGHT } from '@/constants/nav';
 
 /**
  * `bottom` — де закінчується панель табів під смугою. Типово TAB_BAR_HEIGHT
@@ -75,6 +83,14 @@ export function ActiveTimersBar({ bottom = TAB_BAR_HEIGHT }: { bottom?: number }
   const visible = activeTimersBarVisible(isWide, activeTimers.length);
   const count = activeTimers.length;
   const primary = primaryTimer(activeTimers);
+
+  // Тост «Скасувати» (UndoToast) піднімається над панеллю, поки вона видима.
+  const insetId = useId();
+  const reportedInset = visible && !!primary ? ACTIVE_TIMERS_BAR_HEIGHT : 0;
+  useEffect(() => {
+    reportTimersBarInset(insetId, reportedInset);
+  }, [insetId, reportedInset]);
+  useEffect(() => () => reportTimersBarInset(insetId, 0), [insetId]);
 
   // Останній таймер зупинили (тут, на іншому пристрої чи з деталі) — аркуш
   // закривається сам, а не лишається порожнім вікном.
@@ -120,6 +136,7 @@ export function ActiveTimersBar({ bottom = TAB_BAR_HEIGHT }: { bottom?: number }
         <View
           style={[
             st.bar,
+            single && { paddingRight: 0 },
             { ...gs.strong },
             shadow[isDark ? 'dark' : 'light'].popover,
           ]}>
@@ -143,11 +160,15 @@ export function ActiveTimersBar({ bottom = TAB_BAR_HEIGHT }: { bottom?: number }
             />
             {!single && <IconSymbol name="chevron.up" size={14} color={c.sub} />}
           </Pressable>
+          {/* Ціль «Стоп» — повні 44pt (A11Y-08: hitSlop не виходить за межі
+              батька). Коло займає всю висоту смуги й лягає в її правий
+              заокруглений край, тож правого поля в смуги тут немає. */}
           {single && (
             <StopTimerButton
               busy={busy.has(primary.id)}
               onPress={() => stop(primary.id)}
               label={`${tr.stopTimerAction}: ${primaryLabel}`}
+              size={STOP_TARGET}
             />
           )}
         </View>

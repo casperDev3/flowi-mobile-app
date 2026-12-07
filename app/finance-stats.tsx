@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { HeaderButton, ScreenHeader } from '@/components/shared/ScreenHeader';
+import { HeaderButton, ScreenHeader, useHeaderLead } from '@/components/shared/ScreenHeader';
 
 import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
 import { finPalette } from '@/components/finance/finPalette';
@@ -28,7 +28,7 @@ import { monthGrid } from '@/utils/dateUtils';
 import {
   BUILTIN_CURRENCIES, formatCurrency, type Currency, type Transaction,
 } from '@/utils/financeUtils';
-import { type Account, type AccountKind } from '@/utils/accounts';
+import { resolveTxCurrency, type Account, type AccountKind } from '@/utils/accounts';
 import { useResponsive, useScreenWidth } from '@/hooks/use-responsive';
 import { wideModalStyles } from '@/components/finance/wideModal';
 import { CONTENT_MAX_WIDTH, WIDE_CONTENT_MAX_WIDTH, useContentWidth } from '@/hooks/use-content-width';
@@ -138,15 +138,29 @@ const PieSlice = React.memo(function PieSlice({ from, sweep, color, size }: { fr
     );
   }
   const r = size / 2;
+  /*
+   * NAT-IPH-FIN-02. Кути — за годинниковою від 12-ї. Обгортка повертає
+   * сектор на його початок (`from`). Кліп лишає праву половину кола (0…180°).
+   * Усередині — ЛІВИЙ півдиск (180…360°), повернутий навколо центру кола на
+   * `sweep`: його перетин із правою половиною — рівно 0…sweep. Раніше там
+   * обертався ПОВНИЙ диск, який завжди заливав усю праву половину, тож
+   * кожен сектор малювався півколом і донат суперечив легенді.
+   */
   return (
-    <View style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, transform: [{ rotate: `${from - 90}deg` }] }}>
+    <View style={{ position: 'absolute', top: 0, left: 0, width: size, height: size, transform: [{ rotate: `${from}deg` }] }}>
       <View collapsable={false} style={{ position: 'absolute', top: 0, left: r, width: r, height: size, overflow: 'hidden' }}>
-        <View style={{
+        <View collapsable={false} style={{
           position: 'absolute', top: 0, left: -r,
-          width: size, height: size, borderRadius: r,
-          backgroundColor: color,
-          transform: [{ rotate: `${sweep - 180}deg` }],
-        }} />
+          width: size, height: size,
+          transform: [{ rotate: `${sweep}deg` }],
+        }}>
+          <View style={{
+            position: 'absolute', top: 0, left: 0,
+            width: r, height: size,
+            borderTopLeftRadius: r, borderBottomLeftRadius: r,
+            backgroundColor: color,
+          }} />
+        </View>
       </View>
     </View>
   );
@@ -408,10 +422,24 @@ export default function FinanceStatsScreen() {
    * Усі підсумки нижче рахуються саме з цього списку, а `periodTxs` лишається
    * повним — календар діапазону мусить позначати дні переказів теж.
    */
-  const periodFlow = useMemo(() => periodTxs.filter(t => t.type !== 'transfer'), [periodTxs]);
+  /**
+   * ST-FIN-07. Лише основна валюта: курсів немає, тож 100 $ і 100 ₴ не можна
+   * складати як 200 ₴ (валюта — за рахунком, resolveTxCurrency, як у
+   * «Фінансах» і бюджеті). Решту чесно лічимо підказкою нижче.
+   */
+  const inPrimary = useCallback(
+    (t: Transaction) => resolveTxCurrency(t, accounts) === primaryCurrency,
+    [accounts, primaryCurrency],
+  );
+  const periodFlow = useMemo(
+    () => periodTxs.filter(t => t.type !== 'transfer' && inPrimary(t)),
+    [periodTxs, inPrimary],
+  );
   /** Ті самі транзакції за весь час — для помісячних стовпчиків. */
-  const flowTxs = useMemo(() => txs.filter(t => t.type !== 'transfer'), [txs]);
-  const transferCount = periodTxs.length - periodFlow.length;
+  const flowTxs = useMemo(() => txs.filter(t => t.type !== 'transfer' && inPrimary(t)), [txs, inPrimary]);
+  const transferCount = periodTxs.filter(t => t.type === 'transfer').length;
+  /** Операції періоду в інших валютах — у підсумки не потрапили. */
+  const otherCurrencyCount = periodTxs.filter(t => t.type !== 'transfer' && !inPrimary(t)).length;
 
   const income  = periodFlow.filter(t => t.type === 'income' ).reduce((s, t) => s + t.amount, 0);
   const expense = periodFlow.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
@@ -566,6 +594,12 @@ export default function FinanceStatsScreen() {
   // Вибраний тапом день тижня (HatchedBars); без вибору — найвитратніший.
   const weekdayPeak = weekdayStats.reduce((best, d, i) => (d.total > (weekdayStats[best]?.total ?? 0) ? i : best), 0);
 
+  /**
+   * NAT-IPAD-FIN-04. На планшеті замість «Назад» — лише дрібні крихти
+   * (12pt), у які важко влучити. Тоді поруч із заголовком — стрілка 44pt.
+   */
+  const headerLead = useHeaderLead({ hasBack: true, hasCrumbs: true });
+
   return (
     <View style={{ flex: 1 }}>
       <MeshBackground />
@@ -591,6 +625,13 @@ export default function FinanceStatsScreen() {
             { label: tr.statistics },
           ]}
           crumbColor={c.sub}
+          leading={headerLead !== 'back' ? (
+            <HeaderButton
+              onPress={() => (router.canGoBack() ? router.back() : router.push('/(tabs)/explore'))}
+              accessibilityLabel={tr.back}>
+              <IconSymbol name="chevron.left" size={18} color={c.sub} />
+            </HeaderButton>
+          ) : undefined}
           actions={
             <HeaderButton
               onPress={openCal}
@@ -721,6 +762,16 @@ export default function FinanceStatsScreen() {
           )}
 
           {/* ── Підсумки періоду — KPI у шапці (PageHeader) ── */}
+
+          {/* ── Операції в інших валютах у підсумки не входять ── */}
+          {otherCurrencyCount > 0 && (
+            <View style={[s.hintRow, { backgroundColor: c.t.surface.card }]}>
+              <IconSymbol name="dollarsign.circle.fill" size={14} color={c.t.status.info} />
+              <Text style={{ flex: 1, color: c.sub, fontSize: 12, lineHeight: 17, marginLeft: 8 }}>
+                {tr.budgetOtherCurrenciesHint.replace('{n}', String(otherCurrencyCount))}
+              </Text>
+            </View>
+          )}
 
           {/* ── Перекази в підсумки не входять ── */}
           {transferCount > 0 && (

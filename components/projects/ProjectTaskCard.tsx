@@ -18,8 +18,8 @@
  * прокруткою).
  */
 import { useRouter } from 'expo-router';
-import React, { useCallback, useMemo, useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, Alert, Text, TouchableOpacity, View } from 'react-native';
 
 import { ActionBar, ActionButton } from '@/components/shared/ActionBar';
 import { LinkedNotesSection } from '@/components/notes/LinkedNotesSection';
@@ -61,6 +61,11 @@ import {
 import type { ProjectLike } from '@/utils/projectUtils';
 import { isLead, taskRights, teamPreferencesId, type Discussion, type TeamPreferences, type TeamRole } from '@/utils/teamwork';
 import { updateSynced } from '@/store/synced-storage';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { WsTaskBadge, confirmUnlinkWsTask } from '@/components/tasks/WsTaskBadge';
+import { buildTodoComment, type Comment } from '@/utils/comments';
+import { wsSummaryFor } from '@/utils/integrationDisplay';
+import { guardWsTasks, isWsDeleteBlocked, isWsMirrorTask, withWsCreateFields, wsCanEdit, wsCreateHint, wsKeepReadOnly, wsRawPriority, wsTaskUrl } from '@/utils/wsTask';
 import { fontFamily, radius } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
 
@@ -85,7 +90,8 @@ export interface ProjectTaskCardOptions {
   /** Видалення — через екран (він знає undo і список). */
   onDelete: (task: Task) => void;
   /** Задачу перенесли в інший проєкт (картка вже закрита) — екран показує тост. */
-  onMoved?: (projectName: string) => void;
+  /** `wsNote` — підказка, що станеться з задачею в дзеркальному WS-проєкті (C4). */
+  onMoved?: (projectName: string, wsNote?: string) => void;
   onClose: () => void;
   /** Колонка (не аркуш) — без «ручки» зверху шапки. */
   wide: boolean;
@@ -97,10 +103,23 @@ export interface ProjectTaskCardOptions {
 }
 
 export function useProjectTaskCard({
-  task, projectId, projectName, projectColor, role, boardColumns, allColumns, sprints, write, onDelete, onMoved, onClose,
-  wide, tab, onTabChange, colors: c, isDark,
+  task, projectId, projectName, projectColor, role, boardColumns, allColumns, sprints, onDelete, onMoved, onClose,
+  wide, tab, onTabChange, colors: c, isDark, write: rawWrite,
 }: ProjectTaskCardOptions): { header: React.ReactNode; body: React.ReactNode; footer: React.ReactNode } {
   const { tr, lang } = useI18n();
+  // ─── WS-дзеркало (worksection-2way §B4/§C3/§D3/§G4) ──────────────────────
+  const integrations = useProjectIntegrations();
+  const wsSummary = wsSummaryFor(projectId, integrations);
+  const wsMirror = !!task && isWsMirrorTask(task, integrations);
+  /**
+   * Запис WS-задачі не чіпає read-only полів (B3.2): напр. «Завершити»
+   * закриває підзавдання (closeSubtasksOnDone), а `subtasks` WS-задачі
+   * змінювати не можна — сервер відхилив би весь запис.
+   */
+  const write = useCallback<ProjectTaskCardOptions['write']>(
+    (taskId, patch) => (wsMirror ? rawWrite(taskId, t => wsKeepReadOnly(t as unknown as Record<string, unknown>, patch(t) as unknown as Record<string, unknown>) as unknown as Task) : rawWrite(taskId, patch)),
+    [wsMirror, rawWrite],
+  );
   const locale = lang === 'uk' ? 'uk-UA' : 'en-US';
   const today = useToday();
   const router = useRouter();
@@ -130,7 +149,8 @@ export function useProjectTaskCard({
     [boardColumns],
   );
 
-  const rights = task ? taskRights(task, role, userId) : null;
+  const rights = task ? taskRights(task, role, userId, wsMirror ? { wsEditors: wsSummary?.wsEditors ?? [] } : undefined) : null;
+  const wsMapped = wsCanEdit(wsSummary, userId);
   const canExecute = !!rights?.execute;
   const canPlan = !!rights?.plan;
   const showTeam = !!task && hasTeamContext(task, members.length);
@@ -195,6 +215,61 @@ export function useProjectTaskCard({
       };
     }).then(() => { if (transition && getTimerForTask(task.id)) void stopTimerForTask(task.id); });
   }, [task, canExecute, allColumns, write, getTimerForTask, stopTimerForTask]);
+
+  /**
+   * Коментар і задачу у WS видалити не можна, тож подвійний тап до
+   * перерендеру (поле ще не очищене) не має створити два записи.
+   */
+  const wsAddLatch = useRef(false);
+
+  /** C3: пункт чекліста WS-задачі — коментар із `todo`, сам чекліст не змінюється. */
+  const addWsChecklistItem = useCallback(() => {
+    const title = newSubtask.trim();
+    if (!task || !title || !userId || !wsMapped || wsAddLatch.current) return;
+    const comment = buildTodoComment({ projectId, targetId: task.id, authorId: userId, items: [title], now: new Date().toISOString() });
+    if (!comment) return;
+    wsAddLatch.current = true;
+    setNewSubtask('');
+    void updateSynced<Comment>('comments', fresh => [...fresh, comment])
+      .then(() => { haptic.success(); AccessibilityInfo.announceForAccessibility?.(tr.integrationsHub.wsChecklistSent); })
+      .catch(e => { if (__DEV__) console.warn('[ProjectTaskCard] коментар-чекліст не збережено:', e); })
+      .finally(() => { wsAddLatch.current = false; });
+  }, [task, newSubtask, userId, wsMapped, projectId, tr]);
+
+  /** C4: «Додати підзадачу у WS» — окрема задача з `parentTaskId` (назва — з поля вводу). */
+  const addWsSubtask = useCallback(() => {
+    const title = newSubtask.trim();
+    if (!task || !title || !userId || !wsMapped || wsAddLatch.current) return;
+    wsAddLatch.current = true;
+    const column = boardColumns.find(col => !col.isDone) ?? boardColumns[0];
+    const child: Task = {
+      id: Date.now().toString(),
+      title,
+      description: '',
+      ...priorityFields(normalizePriority(task)),
+      status: 'active',
+      kanbanColumnId: column?.id,
+      subtasks: [],
+      createdAt: new Date().toISOString(),
+      projectId,
+      createdBy: userId,
+      assigneeId: userId,
+      parentTaskId: task.id,
+      timeEntries: [],
+      history: [],
+    };
+    setNewSubtask('');
+    void updateSynced<Task>('tasks', fresh => [child, ...fresh])
+      .then(() => { haptic.success(); })
+      .catch(e => { if (__DEV__) console.warn('[ProjectTaskCard] підзадача WS не створилась:', e); })
+      .finally(() => { wsAddLatch.current = false; });
+  }, [task, newSubtask, userId, wsMapped, boardColumns, projectId]);
+
+  /** G2: «Відвʼязати від WS» — задача лишається у WS, у Flowi стає звичайною. */
+  const unlinkWs = useCallback(() => {
+    if (!task) return;
+    confirmUnlinkWsTask(projectId, task.id, tr, () => { haptic.success(); });
+  }, [task, tr, projectId]);
 
   const addSubtask = useCallback(() => {
     const title = newSubtask.trim();
@@ -265,7 +340,8 @@ export function useProjectTaskCard({
     () => allProjects.filter(p => !p.archivedAt && (p.id === projectId || isLead(roles[p.id] ?? 'owner'))),
     [allProjects, roles, projectId],
   );
-  const canMove = isLead(role) && moveTargets.length > 1;
+  // WS-задача дзеркала не переїжджає в інший проєкт: її проєкт — це WS-проєкт.
+  const canMove = isLead(role) && moveTargets.length > 1 && !wsMirror;
 
   const moveToProject = useCallback((targetId: string | null) => {
     if (!task || !canMove || !targetId || targetId === projectId) return;
@@ -283,14 +359,18 @@ export function useProjectTaskCard({
       next.status = column.isDone ? 'done' : 'active';
       next.history = appendHistory(t, 'edited', targetName);
       next = applyFormSprint(next, sprints, null);
-      return next;
+      // C4: у дзеркальному WS-проєкті перенесення — це створення задачі.
+      return withWsCreateFields(next, targetId, integrations, userId || null);
     }).then(() => {
       haptic.success();
-      onMoved?.(targetName);
+      // Підказка — у тому ж тості «перенесено» (окремий Alert у тік закриття
+      // картки ризикує NEW-02: аркуш ще змонтований).
+      const hint = wsCreateHint(targetId, integrations, userId || null);
+      onMoved?.(targetName, hint ? (hint === 'ws' ? tr.integrationsHub.wsMoveToWs : tr.integrationsHub.wsCreateLocalForced) : undefined);
     });
     // Задача покинула цей проєкт — її картка тут більше не має сенсу.
     onClose();
-  }, [task, canMove, projectId, allProjects, write, userId, allColumns, sprints, onClose, onMoved]);
+  }, [task, canMove, projectId, allProjects, write, userId, allColumns, sprints, onClose, onMoved, integrations, tr]);
 
   // ─── «Стежити» і обговорення (раніше — окремі кнопки модалки «Моєї роботи») ──
   const myPrefs = preferences.find(p => p.projectId === projectId && p.userId === userId);
@@ -363,6 +443,15 @@ export function useProjectTaskCard({
     <TaskDetailHeader
       title={task.title}
       externalSource={task.integration}
+      externalLabel={wsMirror ? tr.integrationsHub.wsOpenInWs : undefined}
+      banner={wsMirror || (task.localOnly && wsSummary) || task.integrationArchiveReason === 'removed_at_source' ? (
+        <View style={{ gap: 6, marginBottom: 6 }}>
+          <WsTaskBadge task={task} summary={wsSummary} colors={c} />
+          {wsMirror && !wsMapped ? (
+            <Text accessibilityRole="alert" style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.medium }}>{tr.integrationsHub.wsReadOnlyUnmapped}</Text>
+          ) : null}
+        </View>
+      ) : undefined}
       leading={
         <AnimatedCheck
           checked={task.status === 'done'}
@@ -429,6 +518,7 @@ export function useProjectTaskCard({
       notesSlot={<LinkedNotesSection target={{ taskId: task.id }} isDark={isDark} colors={c} beforeOpen={wide ? undefined : onClose} />}
       canExecute={canExecute}
       canPlan={canPlan}
+      wsLocked={wsMirror ? { url: wsTaskUrl(task) } : undefined}
       today={today}
       colors={c}
       isDark={isDark}
@@ -477,6 +567,8 @@ export function useProjectTaskCard({
           targetId={task.id}
           isOwner={role === 'owner'}
           currentUserId={userId || null}
+          appendOnly={wsMirror}
+          readOnly={wsMirror && !wsMapped}
           colors={c}
           isDark={isDark}
           locale={locale}
@@ -508,6 +600,7 @@ export function useProjectTaskCard({
       }}
       canExecute={canExecute}
       canPlan={canPlan}
+      wsHints={wsMirror ? { rawPriority: wsRawPriority(task), timeLocal: !!task.deadline } : undefined}
       today={today}
       colors={c}
       isDark={isDark}
@@ -528,8 +621,14 @@ export function useProjectTaskCard({
           // виводив людину з проєкту. Усі підзавдання — тут же, у картці.
           newText={newSubtask}
           onChangeNewText={setNewSubtask}
-          onAdd={addSubtask}
+          onAdd={wsMirror ? addWsChecklistItem : addSubtask}
           onFocusInput={() => {}}
+          ws={wsMirror ? {
+            url: wsTaskUrl(task),
+            checklist: task.externalChecklist,
+            canAdd: wsMapped,
+            onAddSubtaskWs: addWsSubtask,
+          } : undefined}
           colors={c}
           isDark={isDark}
           tr={tr}
@@ -551,7 +650,21 @@ export function useProjectTaskCard({
 
   // Липкий низ картки (DetailPane footer) — не в кінці прокрутки. Спільна
   // композиція дій (ActionBar): деструктивна ліворуч, основна праворуч і ширша.
-  const footer = canExecute && isLead(role) ? (
+  // G4: на WS-задачі дзеркала «Видалити» замінено «Відвʼязати від WS»;
+  // основна дія — «Завершити» (і у WS, через звичайну мутацію статусу).
+  const footer = wsMirror ? (canExecute ? (
+    <ActionBar align="stretch" wrap={false}>
+      <ActionButton label={tr.integrationsHub.wsUnlink} icon="link" tone="neutral" grow={1} onPress={unlinkWs} colors={c} />
+      <ActionButton
+        label={task.status === 'done' ? tr.restore : tr.integrationsHub.wsComplete}
+        icon={task.status === 'done' ? 'arrow.uturn.backward' : 'checkmark'}
+        tone={task.status === 'done' ? 'neutral' : 'primary'}
+        grow={2}
+        onPress={toggleDone}
+        colors={c}
+      />
+    </ActionBar>
+  ) : null) : canExecute && isLead(role) ? (
     <ActionBar align="stretch" wrap={false}>
       <ActionButton label={tr.delete} icon="trash" tone="danger" grow={1} onPress={() => onDelete(task)} colors={c} />
       <ActionButton
@@ -596,21 +709,34 @@ export function useProjectTaskHost(projectId: string) {
   const sprints = useProjectRecords<Sprint>('sprints');
   const columns = useProjectRecords<TaskStatusColumn>('task_statuses');
   const { show: showUndo, element: undoElement, visible: undoVisible } = useUndoToast(true);
+  const integrations = useProjectIntegrations();
 
   const boardColumns = useMemo(() => {
     const scoped = mergeTaskStatusColumns(columns, projectId);
     return orderColumnsForList(scoped.length ? scoped : mergeTaskStatusColumns(columns));
   }, [columns, projectId]);
 
+  // guardWsTasks: «готово» з рядка («Моя робота», архів) закриває чекліст —
+  // у WS-задачі дзеркала він лише для читання, тож read-only поля лишаються.
   const write = useCallback(async (taskId: string, patch: (t: Task) => Task) => {
     try {
-      await updateSynced<Task>('tasks', fresh => fresh.map(t => (t.id === taskId ? patch(t) : t)));
+      await updateSynced<Task>('tasks', fresh => guardWsTasks(fresh, fresh.map(t => (t.id === taskId ? patch(t) : t)), integrations));
     } catch (e) {
       if (__DEV__) console.warn('[ProjectTaskCard] запис картки не вдався:', e);
     }
-  }, []);
+  }, [integrations]);
 
   const deleteTask = useCallback((task: Task, afterDelete?: () => void) => {
+    // G4: WS-задачу дзеркала з Flowi не видаляють (сервер відповів би
+    // `integration_delete_requires_disconnect`) — лише «Відвʼязати від WS»;
+    // «Завершити» — галочка/свайп «Виконано» або кнопка картки.
+    if (isWsDeleteBlocked(task, integrations)) {
+      Alert.alert(tr.integrationsHub.wsUnlink, tr.integrationsHub.wsDeleteBlocked, [
+        { text: tr.cancel, style: 'cancel' },
+        { text: tr.integrationsHub.wsUnlink, onPress: () => confirmUnlinkWsTask(projectId, task.id, tr, () => { haptic.success(); }) },
+      ]);
+      return;
+    }
     Alert.alert(tr.deletePermanently, `«${task.title}»\n${tr.cannotUndo}`, [
       { text: tr.cancel, style: 'cancel' },
       {
@@ -633,7 +759,7 @@ export function useProjectTaskHost(projectId: string) {
         },
       },
     ]);
-  }, [tr, stopTimerForTask, showUndo]);
+  }, [tr, stopTimerForTask, showUndo, integrations, projectId]);
 
-  return { tasks, sprints, columns, boardColumns, write, deleteTask, showToast: showUndo, undoElement, undoVisible };
+  return { tasks, sprints, columns, boardColumns, write, deleteTask, integrations, showToast: showUndo, undoElement, undoVisible };
 }

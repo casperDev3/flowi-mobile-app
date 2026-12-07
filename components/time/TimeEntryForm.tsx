@@ -9,7 +9,12 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import {
+  InputAccessoryView, Keyboard, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+} from 'react-native';
+
+import { TxDateField } from '@/components/finance/TxDateField';
+import { useI18n } from '@/store/i18n';
 
 import type { TimeColors } from '@/components/time/TimePalette';
 import type { Translations } from '@/store/translations';
@@ -52,6 +57,9 @@ export interface TimeEntryFormProps {
   onSubmit: (entry: TimeRecord) => void;
 }
 
+/** TIME-ENTRY-SHEET: панель «Готово» над цифровою клавіатурою (iOS) — у number-pad немає Return. */
+const DONE_ACCESSORY_ID = 'time-entry-form-done';
+
 /** Скільки задач показуємо в підказці одразу. */
 const SUGGESTIONS = 6;
 
@@ -82,6 +90,9 @@ export function TimeEntryForm({
   onClose,
   onSubmit,
 }: TimeEntryFormProps) {
+  const { lang } = useI18n();
+  const locale = lang === 'uk' ? 'uk-UA' : 'en-US';
+  const accessoryId = Platform.OS === 'ios' ? DONE_ACCESSORY_ID : undefined;
   const [taskId, setTaskId] = useState<string | null>(null);
   const [taskTitle, setTaskTitle] = useState('');
   const [projectId, setProjectId] = useState<string | null>(null);
@@ -217,6 +228,7 @@ export function TimeEntryForm({
           setTaskFocused(true);
         }}
         onFocus={() => setTaskFocused(true)}
+        returnKeyType="done"
         accessibilityLabel={tr.timeEntryTaskLabel}
         style={[s.input, { backgroundColor: c.dim, color: c.text }]}
       />
@@ -293,18 +305,18 @@ export function TimeEntryForm({
         <Text style={{ ...dsType.caption, color: c.sub, marginTop: 6 }}>{tr.timeEntryProjectLocked}</Text>
       ) : null}
 
-      {/* ─── Коли ─── */}
-      <Text style={[s.label, { color: c.sub }]}>{tr.timeEntryDateLabel}</Text>
-      <TextInput
-        placeholder={tr.timeEntryDatePlaceholder}
-        placeholderTextColor={c.muted}
-        value={dateText}
-        onChangeText={setDateText}
-        autoCorrect={false}
-        keyboardType="numbers-and-punctuation"
-        accessibilityLabel={tr.timeEntryDateLabel}
-        style={[s.input, { backgroundColor: c.dim, color: c.text }]}
-      />
+      {/* ─── Коли ─── TIME-ENTRY-SHEET: замість вільного ISO-тексту — «Сьогодні / Вчора»
+          і календар (той самий TxDateField, що у формі операції). */}
+      <View style={{ marginTop: 16 }}>
+        <TxDateField
+          value={dateText}
+          onChange={setDateText}
+          locale={locale}
+          tr={tr}
+          c={{ text: c.text, sub: c.sub, border: c.border, dim: c.dim, accent: c.indigo }}
+          labelStyle={{ fontSize: 12, fontFamily: fontFamily.medium, marginBottom: 8 }}
+        />
+      </View>
 
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}>
@@ -315,6 +327,7 @@ export function TimeEntryForm({
             value={start}
             onChangeText={onStart}
             autoCorrect={false}
+            inputAccessoryViewID={accessoryId}
             keyboardType="numbers-and-punctuation"
             accessibilityLabel={tr.timeEntryStartLabel}
             style={[s.input, { backgroundColor: c.dim, color: c.text, textAlign: 'center' }]}
@@ -330,6 +343,7 @@ export function TimeEntryForm({
             value={end}
             onChangeText={onEnd}
             autoCorrect={false}
+            inputAccessoryViewID={accessoryId}
             keyboardType="numbers-and-punctuation"
             accessibilityLabel={nextDay ? `${tr.timeEntryEndLabel}, ${tr.timeEntryNextDay}` : tr.timeEntryEndLabel}
             style={[s.input, { backgroundColor: c.dim, color: c.text, textAlign: 'center' }]}
@@ -346,6 +360,7 @@ export function TimeEntryForm({
             value={hours}
             onChangeText={value => onDuration(value, minutes)}
             keyboardType="number-pad"
+            inputAccessoryViewID={accessoryId}
             accessibilityLabel={tr.hrs}
             style={[s.durInput, { color: c.text }]}
           />
@@ -359,6 +374,7 @@ export function TimeEntryForm({
             value={minutes}
             onChangeText={value => onDuration(hours, value)}
             keyboardType="number-pad"
+            inputAccessoryViewID={accessoryId}
             accessibilityLabel={tr.mins}
             style={[s.durInput, { color: c.text }]}
           />
@@ -380,6 +396,16 @@ export function TimeEntryForm({
       {error && (
         <Text style={{ color: c.danger, fontSize: 12, fontFamily: fontFamily.semibold, marginTop: 10 }}>{error}</Text>
       )}
+
+      {accessoryId ? (
+        <InputAccessoryView nativeID={accessoryId}>
+          <View style={[s.accessory, { backgroundColor: c.t.surface.card, borderTopColor: c.border }]}>
+            <TouchableOpacity onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel={tr.uxKeyboardDone} style={s.accessoryBtn}>
+              <Text style={{ color: c.indigo, fontSize: 15, fontFamily: fontFamily.semibold }}>{tr.uxKeyboardDone}</Text>
+            </TouchableOpacity>
+          </View>
+        </InputAccessoryView>
+      ) : null}
 
       <View style={{ flexDirection: 'row', gap: 8, marginTop: 24 }}>
         <TouchableOpacity onPress={onClose} style={[s.btn, { ...c.gl.subtle, flex: 1 }]}>
@@ -414,5 +440,7 @@ const s = StyleSheet.create({
   durBlock: { flexDirection: 'row', borderRadius: radius.nested, padding: 16, alignItems: 'flex-start' },
   // Тривалість — display-цифри: тонкі, великі, табличні.
   durInput: { ...dsType.display, fontSize: 44, lineHeight: 50, textAlign: 'center', alignSelf: 'stretch' },
+  accessory: { flexDirection: 'row', justifyContent: 'flex-end', borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8 },
+  accessoryBtn: { minHeight: 44, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   btn: { minHeight: 48, borderRadius: radius.pill, alignItems: 'center', flexDirection: 'row', justifyContent: 'center' },
 });

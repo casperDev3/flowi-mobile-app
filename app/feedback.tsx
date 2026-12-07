@@ -353,6 +353,13 @@ export default function FeedbackScreen() {
     void discardLocalFiles(leftovers);
   }, []);
 
+  const confirmDiscardForm = useCallback(() => new Promise<boolean>((resolve) => {
+    Alert.alert(tr.uxFbDiscardTitle, tr.uxFbDiscardMsg, [
+      { text: tr.uxFbKeepEditing, style: 'cancel', onPress: () => resolve(false) },
+      { text: tr.uxFbDiscard, style: 'destructive', onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  }), [tr]);
+
   const saveForm = useCallback(async (draft: FeedbackDraft, sendNow: boolean) => {
     if (!form) return;
     const editing = form.entry;
@@ -572,12 +579,17 @@ export default function FeedbackScreen() {
               <>
                 <KpiCounter value={counts.open} label={tr.fbStatOpen} onPress={() => setFilter('open')} />
                 <KpiCounter value={counts.done} label={tr.fbStatDone} onPress={() => setFilter('done')} />
-                <KpiCounter value={counts.sent} label={tr.fbStatSent} onPress={() => setFilter('sent')} />
+                {/* NAT-IPH-FB-01: доставку розробнику вимкнено — «надісланих» немає. */}
+                {!forwardingOff ? (
+                  <KpiCounter value={counts.sent} label={tr.fbStatSent} onPress={() => setFilter('sent')} />
+                ) : null}
               </>
             ) : undefined}
             actions={
               <HeaderButton
                 onPress={() => openForm(null)}
+                // HEADER-44: ціль 44×44 рамкою, а не 36 + hitSlop.
+                style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
                 accessibilityLabel={kind === 'bug' ? tr.fbNewBug : tr.fbNewIdea}>
                 <IconSymbol name="plus" size={22} color={c.text} />
               </HeaderButton>
@@ -743,14 +755,17 @@ export default function FeedbackScreen() {
         onTogglePanel={zoneState.togglePanel}
       />
 
-      <SheetModal visible={!!form} onClose={closeForm}>
+      {/* NS-BOTH-FB-07: бекдроп, свайп, ✕ і «Назад» не викидають набраний
+          текст мовчки — спершу питаємо. Кнопка «Скасувати» у формі — явний вибір. */}
+      <SheetModal visible={!!form} onClose={closeForm} beforeClose={confirmDiscardForm}>
         {form ? (
           <FeedbackForm
             key={form.key}
             initial={form.initial}
             isNew={!form.entry}
             attachmentsLocked={!!form.entry && !stateOf(form.entry).canSend}
-            canSend={!form.entry || stateOf(form.entry).canSend}
+            // NAT-IPH-FB-01: без налаштованої доставки — лише «Зберегти».
+            canSend={!forwardingOff && (!form.entry || stateOf(form.entry).canSend)}
             contextPreview={contextNow()}
             localFileUids={localFileUids}
             isDark={isDark}

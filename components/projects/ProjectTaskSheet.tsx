@@ -82,7 +82,7 @@ export function ProjectTaskSheet({ projectId, taskId, onClose, initialTab = 'mai
     sprints: host.sprints,
     write: host.write,
     onDelete: t => host.deleteTask(t, onClose),
-    onMoved: name => host.showToast(tr.taskMovedToProject.replace('{project}', name)),
+    onMoved: (name, wsNote) => host.showToast([tr.taskMovedToProject.replace('{project}', name), wsNote].filter(Boolean).join(' ')),
     onClose,
     wide: false,
     tab,
@@ -167,7 +167,7 @@ export function useProjectTaskPanel({ projectId, taskId, onClose, initialTab = '
     sprints: host.sprints,
     write: host.write,
     onDelete: t => host.deleteTask(t, onClose),
-    onMoved: name => host.showToast(tr.taskMovedToProject.replace('{project}', name)),
+    onMoved: (name, wsNote) => host.showToast([tr.taskMovedToProject.replace('{project}', name), wsNote].filter(Boolean).join(' ')),
     onClose,
     // Ручку малює нижній аркуш зони (BottomSheet), панель iPad її не має.
     wide: true,

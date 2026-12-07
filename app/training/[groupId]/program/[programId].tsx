@@ -8,11 +8,12 @@
  * (`training_programs`); розгортає її в календар учасника СЕРВЕР при
  * `POST …/assign/` — клієнт прогресію для сесій не рахує (§4.2).
  */
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import { Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Keyboard, Text, TouchableOpacity, View } from 'react-native';
 
 import { GroupScreenShell } from '@/components/training/GroupScreenShell';
+import { ColorSwatches } from '@/components/training/GroupSheets';
 import { useGroupStream, useGroupSummary, useTrainingScope } from '@/components/training/hooks';
 import {
   AssignSheet,
@@ -22,7 +23,7 @@ import {
   ProgressionPreview,
 } from '@/components/training/ProgramEditorParts';
 import { fmt, TG_ACCENT, TG_ERR, TG_WARN, useTrainingColors } from '@/components/training/theme';
-import { Badge, Card, Chip, Field, Notice, PrimaryButton, SectionTitle, Stepper } from '@/components/training/TrainingBits';
+import { Badge, Card, Field, Notice, PrimaryButton, SectionTitle, Stepper } from '@/components/training/TrainingBits';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useI18n } from '@/store/i18n';
 import {
@@ -87,6 +88,13 @@ export default function ProgramEditorScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<{ text: string; tone: 'info' | 'error' | 'warn' } | null>(null);
   const [assignError, setAssignError] = useState<string | null>(null);
+  // PROGRAM-EDITOR: «Збережено» біля закріпленої кнопки.
+  const [savedFlash, setSavedFlash] = useState(false);
+  useEffect(() => {
+    if (!savedFlash) return;
+    const id = setTimeout(() => setSavedFlash(false), 2500);
+    return () => clearTimeout(id);
+  }, [savedFlash]);
 
   // Серверна версія переписує форму лише доки людина нічого не змінила.
   useEffect(() => {
@@ -119,6 +127,7 @@ export default function ProgramEditorScreen() {
     const { updatedAt: _u, ...data } = program;
     await stream.write('training_programs', programId, { ...data, name: program.name.trim() } as unknown as Record<string, unknown>);
     setDirty(false);
+    setSavedFlash(true);
   }, [issues, program, programId, stream, tr]);
 
   const createExercise = useCallback(async (name: string) => {
@@ -201,6 +210,8 @@ export default function ProgramEditorScreen() {
       {
         text: tr.delete, style: 'destructive', onPress: async () => {
           await stream.remove('training_programs', programId);
+          guardRef.current = false;
+          setDirty(false);
           router.back();
         },
       },
@@ -208,6 +219,23 @@ export default function ProgramEditorScreen() {
   };
 
   const readOnly = !isCoach;
+
+  // PROGRAM-EDITOR: «назад» з незбереженими змінами — спершу питаємо.
+  const navigation = useNavigation();
+  const guardRef = useRef(false);
+  guardRef.current = dirty && isCoach;
+  useEffect(() => navigation.addListener('beforeRemove', e => {
+    if (!guardRef.current) return;
+    e.preventDefault();
+    Alert.alert(tr.uxTrainDiscardTitle, tr.uxTrainDiscardMsg, [
+      { text: tr.cancel, style: 'cancel' },
+      { text: tr.discardChanges, style: 'destructive', onPress: () => { guardRef.current = false; navigation.dispatch(e.data.action); } },
+    ]);
+  }), [navigation, tr]);
+
+  /** Модалка, закриваючись, повертає фокус останньому полю (iOS) — тому спершу знімаємо його. */
+  const openPicker = () => { Keyboard.dismiss(); setPicker(true); };
+  const openBlock = (index: number, block: ProgramBlock) => { Keyboard.dismiss(); setEditing({ index, block }); };
   const pending = isPending(stream.state, 'training_programs', programId);
   const hasAnyDay = useMemo(() => program.days.some(d => d.blocks.length), [program.days]);
 
@@ -226,8 +254,19 @@ export default function ProgramEditorScreen() {
           style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <IconSymbol name="trash" size={18} color={TG_ERR} />
         </TouchableOpacity>
+      ) : undefined}
+      footer={isCoach ? (
+        // PROGRAM-EDITOR: «Зберегти» закріплено під прокруткою (і над клавіатурою).
+        <View style={{ gap: 8 }}>
+          {message ? <Notice c={c} text={message.text} tone={message.tone} /> : null}
+          {savedFlash && !dirty ? (
+            <Text style={{ color: c.sub, fontSize: 13, textAlign: 'center' }} accessibilityLiveRegion="polite">{tr.uxTrainProgramSaved}</Text>
+          ) : null}
+          <PrimaryButton label={tr.save} icon="checkmark" onPress={() => { void save(); }} disabled={!dirty} />
+        </View>
       ) : undefined}>
-      {message ? <Notice c={c} text={message.text} tone={message.tone} /> : null}
+      <Stack.Screen options={{ gestureEnabled: !(dirty && isCoach) }} />
+      {message && !isCoach ? <Notice c={c} text={message.text} tone={message.tone} /> : null}
       {pending ? <Notice c={c} text={tr.tgSyncPending} tone="info" /> : null}
 
       <Card c={c}>
@@ -240,12 +279,7 @@ export default function ProgramEditorScreen() {
         ) : (
           <>
             <Field c={c} label={tr.tgProgramName} value={program.name} onChangeText={name => update({ ...program, name })} maxLength={200} />
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-              {PROGRAM_COLORS.map(col => (
-                <Chip key={col} c={c} label="●" color={col} active={program.color === col}
-                  onPress={() => update({ ...program, color: col })} accessibilityLabel={`${tr.tgColor} ${col}`} />
-              ))}
-            </View>
+            <ColorSwatches colors={PROGRAM_COLORS} value={program.color ?? ''} onChange={col => update({ ...program, color: col })} c={c} label={tr.tgColor} />
             <Stepper c={c} label={tr.tgWeekCount} value={program.weekCount} min={1} max={MAX_WEEKS}
               onChange={weekCount => update({ ...program, weekCount })} />
             <View style={{ height: 12 }} />
@@ -294,13 +328,13 @@ export default function ProgramEditorScreen() {
           <View key={`${b.exerciseId}:${b.order}`} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 52, borderTopWidth: i ? 1 : 0, borderTopColor: c.border }}>
             <TouchableOpacity
               disabled={readOnly}
-              onPress={() => setEditing({ index: i, block: b })}
+              onPress={() => openBlock(i, b)}
               accessibilityRole="button"
               accessibilityLabel={`${b.name || b.exerciseId}, ${b.sets}×${b.reps}`}
               style={{ flex: 1, paddingVertical: 8 }}>
               <Text style={{ color: c.text, fontSize: 15, fontFamily: fontFamily.semibold }}>{`${i + 1}. ${b.name || b.exerciseId}`}</Text>
               <Text style={{ color: c.sub, fontSize: 12, marginTop: 2 }}>
-                {`${b.sets}×${b.reps} · ${formatKg(b.weightG)} ${tr.tgUnitKg}${b.restSec ? ` · ${b.restSec} s` : ''} · ${progressionSummary(tr, b.progression)}`}
+                {`${b.sets}×${b.reps} · ${formatKg(b.weightG)} ${tr.tgUnitKg}${b.restSec ? ` · ${b.restSec} ${tr.tgUnitSec}` : ''} · ${progressionSummary(tr, b.progression)}`}
               </Text>
             </TouchableOpacity>
             {!readOnly ? (
@@ -324,7 +358,7 @@ export default function ProgramEditorScreen() {
 
         {!readOnly ? (
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-            <PrimaryButton label={tr.tgAddExercise} icon="plus" variant="soft" onPress={() => setPicker(true)} style={{ flex: 1 }} />
+            <PrimaryButton label={tr.tgAddExercise} icon="plus" variant="soft" onPress={openPicker} style={{ flex: 1 }} />
             {blocks.length ? (
               <PrimaryButton label={tr.tgRemoveDay} variant="soft" color={c.sub} onPress={() => update(removeDay(program, dayOfWeek))} style={{ flex: 1 }} />
             ) : null}
@@ -341,7 +375,6 @@ export default function ProgramEditorScreen() {
 
       {isCoach ? (
         <View style={{ gap: 10, marginTop: 16 }}>
-          <PrimaryButton label={tr.save} icon="checkmark" onPress={() => { void save(); }} disabled={!dirty} />
           <PrimaryButton
             label={tr.tgAssign}
             icon="calendar.badge.plus"

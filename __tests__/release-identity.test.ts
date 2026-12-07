@@ -6,6 +6,8 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 
+import { APP_LINK_PATH_PREFIXES } from '@/utils/deepLinks';
+
 jest.mock('@expo/config-plugins', () => ({ withAppBuildGradle: jest.fn() }));
 
 const ROOT = path.resolve(__dirname, '..');
@@ -25,14 +27,15 @@ describe('release identity', () => {
     expect(app.scheme).toEqual(['flowi', 'ftrackingapp']);
   });
 
-  it('verified links лише на app.flowi.com.ua: /invite* та /app/*', () => {
+  it('verified links лише на app.flowi.com.ua: /invite*, розділи кабінету, легасі /app/*', () => {
     expect(app.ios.associatedDomains).toContain('applinks:app.flowi.com.ua');
     expect(app.ios.associatedDomains.join(',')).not.toMatch(/casperdev/);
     const filter = app.android.intentFilters.find((f: { autoVerify?: boolean }) => f.autoVerify);
-    expect(filter.data).toEqual([
-      { scheme: 'https', host: 'app.flowi.com.ua', pathPrefix: '/invite' },
-      { scheme: 'https', host: 'app.flowi.com.ua', pathPrefix: '/app/' },
-    ]);
+    // Список сегментів і правило `/<seg>` vs `/<seg>/` — utils/deepLinks.ts (паритет — deep-links.test.ts).
+    expect(filter.data).toEqual(
+      APP_LINK_PATH_PREFIXES.map(pathPrefix => ({ scheme: 'https', host: 'app.flowi.com.ua', pathPrefix })),
+    );
+    expect(filter.data.slice(0, 2).map((d: { pathPrefix: string }) => d.pathPrefix)).toEqual(['/invite', '/app/']);
   });
 
   it('версія = package.json (rc1: 1.4.x), номер збірки YYMMDDn однаковий для iOS і Android', () => {

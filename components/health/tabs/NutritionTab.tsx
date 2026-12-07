@@ -218,7 +218,7 @@ export function NutritionTab({ h }: HealthTabProps) {
   return (
     <>
       <ScrollView
-        contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + 32 }]}
+        contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + HEALTH_FAB_CLEARANCE }]}
         showsVerticalScrollIndicator={false}
         // Телефон (11.2026): заголовок розділу гортається з вмістом вкладки.
         onScroll={onHeaderScroll}
@@ -237,11 +237,14 @@ export function NutritionTab({ h }: HealthTabProps) {
   );
 }
 
+/** HEALTH-FAB-OVERLAP: FAB (58) стоїть на tabBarInset + 20 — останній рядок мусить виїжджати над ним. */
+const HEALTH_FAB_CLEARANCE = 20 + 58 + 24;
+
 const s = StyleSheet.create({
   track:  { height: 8, borderRadius: 999, overflow: 'hidden' },
   fill:   { height: '100%', borderRadius: 999 },
   // Швидкі кнопки — нейтральні, як вторинні кнопки Фінансів: колір розділу лишається на даних.
-  chip:   { flex: 1, minHeight: 40, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+  chip:   { flex: 1, minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   badge:  { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   logRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
 });

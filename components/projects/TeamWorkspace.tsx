@@ -25,7 +25,7 @@ import { ProjectDiscussions } from './ProjectDiscussions';
 import { actualWorkload } from '@/utils/workloadActual';
 import { TeamOfflineStatus } from './TeamOfflineStatus';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { IconSymbolName } from '@/components/ui/icon-symbol';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useProject } from '@/hooks/use-project';
@@ -62,7 +62,9 @@ import { reopenColumnId, reopenSubtasks, withReopenInfo } from '@/utils/taskComp
 import { boardColumnForTask, scopedColumnFor } from '@/utils/taskStatuses';
 import { assigneeDisplayName, closeSubtasksOnDone, normalizePriority, priorityLabel as priorityLevelLabel, type Task } from '@/utils/taskUtils';
 import { useProjectMembers } from '@/hooks/use-project-members';
-import { teamPreferencesId, isLead, isComplete, myWork, progress, taskRights, type Milestone, type TeamPreferences, type WorkloadRow } from '@/utils/teamwork';
+import { teamPreferencesId, isLead, isComplete, myWork, progress, taskRights, wsReadOnlyFor, type Milestone, type TeamPreferences, type WorkloadRow } from '@/utils/teamwork';
+import { wsRightsContext, wsRowDestructiveAction } from '@/utils/wsTask';
+import { confirmUnlinkWsTask } from '@/components/tasks/WsTaskBadge';
 import { fontFamily, radius, type } from '@/constants/theme';
 import { dsTokens, useDS } from '@/hooks/use-ds';
 import { glassOf } from '@/components/shared/dsTheme';
@@ -148,7 +150,7 @@ export function TeamWorkspace({ mode = 'my-work', embedded = false }: { mode?: '
     sprints: host.sprints,
     write: host.write,
     onDelete: task => host.deleteTask(task, () => setSelected(null)),
-    onMoved: name => host.showToast(tr.taskMovedToProject.replace('{project}', name)),
+    onMoved: (name, wsNote) => host.showToast([tr.taskMovedToProject.replace('{project}', name), wsNote].filter(Boolean).join(' ')),
     onClose: () => setSelected(null),
     // Окремий екран: ручку малює нижній аркуш зони (BottomSheet), панель
     // iPad її не має. Вбудований — модальний DetailPane зі своєю ручкою.
@@ -161,7 +163,10 @@ export function TeamWorkspace({ mode = 'my-work', embedded = false }: { mode?: '
 
   /** Галочка в рядку — та сама логіка, що на «Завданнях» проєкту (включно з «не готово» → попередня колонка). */
   const toggleTask = useCallback((task: Task) => {
-    if (!taskRights(task, role, uid).execute) return;
+    const wsCtx = wsRightsContext(task, host.integrations);
+    // D3: WS-задача дзеркала, а людину не зіставлено — лише перегляд, з поясненням.
+    if (wsReadOnlyFor(task, uid, wsCtx)) { Alert.alert(tr.integrationsHub.cardWorksection, tr.integrationsHub.wsReadOnlyUnmapped); return; }
+    if (!taskRights(task, role, uid, wsCtx).execute) return;
     if (task.reviewRequired || task.resultRequirements?.length) { openTask(task, 'team'); return; }
     const becameDone = task.status !== 'done';
     void host.write(task.id, t => {
@@ -183,7 +188,7 @@ export function TeamWorkspace({ mode = 'my-work', embedded = false }: { mode?: '
       haptic.light();
       if (becameDone) void syncProject(pid);
     });
-  }, [role, uid, openTask, host, pid]);
+  }, [role, uid, openTask, host, pid, tr]);
 
   const priorityA11yFor = useCallback((task: Task) => {
     const level = normalizePriority(task);
@@ -192,15 +197,20 @@ export function TeamWorkspace({ mode = 'my-work', embedded = false }: { mode?: '
   const projectForBadge = project ? [{ id: project.id, name: project.name, color: project.color }] : [];
 
   /** Свайп рядка вліво — ті самі права, що в картці (виконати / видалити — лише лід). */
+  // G4: на WS-задачі дзеркала «Видалити» замінено «Відвʼязати від WS»;
+  // «Завершити» — та сама дія «Виконано» (і у WS, звичайною мутацією статусу).
   const swipeActionsFor = (task: Task): SwipeAction[] => {
-    const canRun = taskRights(task, role, uid).execute;
+    const canRun = taskRights(task, role, uid, wsRightsContext(task, host.integrations)).execute;
+    const destructive = wsRowDestructiveAction(task, host.integrations, { canExecute: canRun, lead: isLead(role) });
     return [
       ...(canRun && task.status !== 'done'
-        ? [{ key: 'archive', label: tr.archive, icon: 'archivebox.fill' as const, tone: 'success' as const, onPress: () => toggleTask(task) }]
+        ? [{ key: 'archive', label: destructive === 'unlink' ? tr.integrationsHub.wsComplete : tr.archive, icon: 'archivebox.fill' as const, tone: 'success' as const, onPress: () => toggleTask(task) }]
         : []),
-      ...(canRun && isLead(role)
+      ...(destructive === 'delete'
         ? [{ key: 'delete', label: tr.delete, icon: 'trash.fill' as const, tone: 'danger' as const, onPress: () => host.deleteTask(task, () => { if (selected === task.id) setSelected(null); }) }]
-        : []),
+        : destructive === 'unlink'
+          ? [{ key: 'unlink', label: tr.integrationsHub.wsUnlink, icon: 'link' as const, tone: 'neutral' as const, onPress: () => confirmUnlinkWsTask(pid, task.id, tr) }]
+          : []),
     ];
   };
 

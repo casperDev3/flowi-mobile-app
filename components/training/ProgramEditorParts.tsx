@@ -165,7 +165,12 @@ export function ExercisePickerSheet({ c, visible, exercises, onClose, onPick, on
       c={c}
       title={tr.tgPickExercise}
       footer={<PrimaryButton label={tr.cancel} variant="soft" onPress={onClose} style={{ flex: 1 }} />}>
-      <Field c={c} label={tr.tgExerciseName} value={query} onChangeText={setQuery} placeholder={tr.tgExerciseName} />
+      {/* NS-BOTH-TG-13: порожня бібліотека — не глухий кут: поле одразу у фокусі,
+          підказка каже, що назва тут же стане новою вправою. */}
+      <Field c={c} label={tr.tgExerciseName} value={query} onChangeText={setQuery}
+        placeholder={exercises.length ? tr.tgExerciseName : tr.uxTrainExerciseEmptyPlaceholder}
+        autoFocus={!exercises.length} returnKeyType="done"
+        onSubmitEditing={() => { if (q && !shown.some(e => e.name.toLowerCase() === q)) onCreate(query.trim()); }} />
       {shown.map(ex => (
         <TouchableOpacity
           key={ex.id}
@@ -187,7 +192,12 @@ export function ExercisePickerSheet({ c, visible, exercises, onClose, onPick, on
           style={{ marginTop: 12 }}
         />
       ) : null}
-      {!exercises.length && !q ? <Text style={{ color: c.sub, marginTop: 8 }}>{tr.tgNoExercises}</Text> : null}
+      {!exercises.length && !q ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 }}>
+          <IconSymbol name="plus" size={14} color={c.sub} />
+          <Text style={{ color: c.sub, flex: 1 }}>{tr.uxTrainExerciseEmptyHint}</Text>
+        </View>
+      ) : null}
     </TrainingSheet>
   );
 }

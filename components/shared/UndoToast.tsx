@@ -13,13 +13,39 @@ import { fontFamily, radius } from '@/constants/theme';
  *   // У JSX: <View style={{ flex: 1 }}>{undoElement}</View>
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Animated, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { useDSTheme } from '@/components/shared/useDSTheme';
 import { Motion } from '@/constants/motion';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useI18n } from '@/store/i18n';
+
+// ─── Висота панелі активних таймерів (спільний інсет) ────────────────────────
+//
+// Панель активних таймерів (components/time/ActiveTimersBar) стоїть над табами
+// абсолютним шаром ПІЗНІШЕ за екран — тост під нею не видно й не натиснути
+// «Скасувати» (TASK-DELETE-UNDO). Панель сама повідомляє сюди, яку висоту
+// займає, а тост піднімається на неї. Окреме сховище замість читання стору
+// таймерів: тост монтується в юніт-тестах без мока AsyncStorage.
+const barInsets = new Map<string, number>();
+const insetListeners = new Set<() => void>();
+let currentInset = 0;
+
+/** Панель (кожен її екземпляр під своїм `id`) повідомляє висоту; 0 — схована. */
+export function reportTimersBarInset(id: string, height: number): void {
+  if (height > 0) barInsets.set(id, height); else barInsets.delete(id);
+  const next = barInsets.size ? Math.max(...barInsets.values()) : 0;
+  if (next === currentInset) return;
+  currentInset = next;
+  insetListeners.forEach(listener => listener());
+}
+
+function subscribeInset(listener: () => void): () => void {
+  insetListeners.add(listener);
+  return () => { insetListeners.delete(listener); };
+}
+const getInset = () => currentInset;
 
 // ─── Тривалість показу ───────────────────────────────────────────────────────
 const TOAST_DURATION_MS = 4000;
@@ -50,6 +76,9 @@ export function useUndoToast(isTab = true): UndoToastApi {
   const { tr } = useI18n();
   const { t, isDark } = useDSTheme();
   const reduced = useReduceMotion();
+  // Над панеллю активних таймерів, поки вона видима (див. reportTimersBarInset).
+  const barInset = useSyncExternalStore(subscribeInset, getInset, getInset);
+  const timersBarInset = isTab ? barInset : 0;
 
   const [toastData, setToastData] = useState<ToastData | null>(null);
 
@@ -105,7 +134,7 @@ export function useUndoToast(isTab = true): UndoToastApi {
 
   // ── Позиція над таб-баром чи над дном Stack-скріну ──
   const bottom = isTab
-    ? (Platform.OS === 'ios' ? 100 : 80)
+    ? (Platform.OS === 'ios' ? 100 : 80) + timersBarInset
     : 40;
 
   // DS v2: тост — інвертована pill-плашка (action.primary + text.onAction);

@@ -231,13 +231,20 @@ export default function AppleHealthScreen() {
       if (granted) await load();
       return;
     }
-    const ok = await SOURCE.requestAccess();
+    // HEALTHKIT-PRIMING: системний діалог — лише з кнопки «Надати доступ»
+    // (NotAuthorized). Тут тільки питаємо стан: 'unknown' = діалог уже був.
     const access = await SOURCE.getAccess();
-    const granted = ok && access !== 'denied' && access !== 'unavailable';
+    const granted = access === 'granted' || access === 'unknown';
     setAuthorized(granted);
     setLoading(false);
     if (granted) await load();
   }, [load]);
+
+  const openSourceSettings = useCallback(() => {
+    waitingForReturn.current = true;
+    if (IS_IOS) Linking.openURL('x-apple-health://').catch(() => Linking.openSettings());
+    else void openHealthConnectSettings();
+  }, []);
 
   useEffect(() => {
     if (!SOURCE?.isAvailable) { setLoading(false); return; }
@@ -375,6 +382,23 @@ export default function AppleHealthScreen() {
                 <Text style={{ color: c.text, fontSize: 13, fontFamily: fontFamily.semibold, flex: 1 }}>
                   {tr.hautoReadFailedBody.replace('{source}', sourceLabel)}
                 </Text>
+              </View>
+            )}
+
+            {/* HEALTHKIT-PRIMING: після відмови Apple не каже «заборонено» — читання
+                просто порожні. Замість стіни прочерків — пояснення й вихід у налаштування. */}
+            {!readFailed && !syncing && lastSync && isDayEmpty(today) && (
+              <View style={{ borderRadius: 20, backgroundColor: c.dim, padding: 20, marginBottom: 12, gap: 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <IconSymbol name="lock.fill" size={16} color={c.text} />
+                  <Text style={{ color: c.text, fontSize: 13, fontFamily: fontFamily.semibold, flex: 1 }}>
+                    {tr.uxHealthNoDataBody.replace('{source}', sourceLabel)}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={openSourceSettings} accessibilityRole="button" accessibilityLabel={tr.hautoOpenSettings}
+                  style={{ alignSelf: 'flex-start', backgroundColor: k.action.primary, borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingHorizontal: 20 }}>
+                  <Text style={{ color: k.text.onAction, fontSize: 14, fontFamily: fontFamily.semibold }}>{tr.hautoOpenSettings}</Text>
+                </TouchableOpacity>
               </View>
             )}
 
@@ -604,6 +628,13 @@ function NotAvailable({ c, tr, androidMissing }: { c: any; tr: Translations; and
       )}
     </View>
   );
+}
+
+/** Жодної метрики за сьогодні — схоже на відмову в доступі (або порожнє Здоровʼя). */
+function isDayEmpty(d: HKDayData | null): boolean {
+  if (!d) return true;
+  return !d.steps && !d.activeCalories && !d.distanceKm && !d.sleepMinutes
+    && d.weight == null && d.spo2 == null && d.heartRateAvg == null;
 }
 
 function NotAuthorized({ c, tr, label, onRequest }: { c: any; tr: Translations; label: string; onRequest: () => void }) {

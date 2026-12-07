@@ -83,6 +83,11 @@ export interface TimerContextValue {
    * що виглядає як загублена сесія, хоч сесія записана.
    */
   timeEntriesRevision: number;
+  /**
+   * Запис повз стор (правка «Активності дня», store/day-activity-ops.ts) —
+   * підняти ті самі ревізії, щоб екрани перечитали 'tasks'/'meetings'/'time_entries'.
+   */
+  notifyTimeDataChanged: (scopes: { tasks?: boolean; meetings?: boolean; timeEntries?: boolean }) => void;
 }
 
 const TimerContext = createContext<TimerContextValue>({
@@ -101,6 +106,7 @@ const TimerContext = createContext<TimerContextValue>({
   tasksRevision: 0,
   meetingsRevision: 0,
   timeEntriesRevision: 0,
+  notifyTimeDataChanged: () => {},
 });
 
 /** Реєстр, як він лежить у сховищі просто зараз. Биті записи відкидаємо. */
@@ -199,6 +205,15 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   // The callback identity must follow React state: consumers/compiler may
   // memoize lookups. A stable getter over a ref hides start/stop changes.
+  const notifyTimeDataChanged = useCallback(
+    (scopes: { tasks?: boolean; meetings?: boolean; timeEntries?: boolean }) => {
+      if (scopes.tasks) setTasksRevision(n => n + 1);
+      if (scopes.meetings) setMeetingsRevision(n => n + 1);
+      if (scopes.timeEntries) setTimeEntriesRevision(n => n + 1);
+    },
+    [],
+  );
+
   const getTimerForTask = useCallback(
     (taskId: string) => findTimerForTask(activeTimers, taskId),
     [activeTimers],
@@ -312,6 +327,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       tasksRevision,
       meetingsRevision,
       timeEntriesRevision,
+      notifyTimeDataChanged,
     }),
     [
       pendingTask,
@@ -328,6 +344,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       tasksRevision,
       meetingsRevision,
       timeEntriesRevision,
+      notifyTimeDataChanged,
     ],
   );
 

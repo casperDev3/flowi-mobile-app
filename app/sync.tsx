@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -39,11 +40,6 @@ import { glassStyles, type GlassStyles } from '@/components/finance/finPalette';
 import { BentoCard, KpiCounter, MeshBackground, PageHeader } from '@/components/ds';
 import { useResponsive } from '@/hooks/use-responsive';
 
-const DATA_KEY_LABELS: Record<string, string> = {
-  tasks: 'Завдання', transactions: 'Транзакції', time_entries: 'Час',
-  notes: 'Нотатки', projects: 'Проекти', bugs: 'Баги', ideas: 'Ідеї',
-};
-
 const FIELD_LABELS: Record<string, string> = {
   title: 'Назва', name: 'Назва', description: 'Опис', status: 'Статус',
   priority: 'Пріоритет', fixed: 'Виправлено', severity: 'Серйозність',
@@ -76,6 +72,21 @@ export default function SyncScreen() {
   const [rejected, setRejected] = useState<SyncRejection[]>([]);
   const [localOnly, setLocalOnly] = useState<LocalOnlyReport>(EMPTY_LOCAL_ONLY);
   const [pushing, setPushing] = useState(false);
+  // SYNC-RAW-IDS: назви записів замість сирих local_id; технічна панель
+  // діагностики — лише в dev-збірці.
+  const [rejectedTitles, setRejectedTitles] = useState<Record<string, string>>({});
+  const collectionLabels = useMemo<Record<string, string>>(() => ({
+    tasks: tr.tasks, transactions: tr.finTabTransactions, time_entries: tr.navTime,
+    notes: tr.notes, projects: tr.projects, bugs: tr.fbTabBugs, ideas: tr.ideas,
+    meetings: tr.meetings, containers: tr.containers, container_items: tr.containerItems,
+    container_places: tr.ctrPlaces, accounts: tr.accounts, savings_jars: tr.piggyBanks,
+    subscriptions: tr.navSubscriptions, workouts: tr.workoutsLabel, comments: tr.commentsTitle,
+    sprints: tr.sprints, categories: tr.categories, health_habits: tr.habits,
+  }), [tr]);
+  const collectionLabel = useCallback(
+    (key: string) => collectionLabels[key] ?? tr.uxSyncOtherRecords,
+    [collectionLabels, tr],
+  );
 
   // Палітра — у useMemo: картка конфлікту нижче обгорнута в React.memo і
   // новий об'єкт кольорів щоразу зводив би мемоізацію нанівець.
@@ -100,8 +111,22 @@ export default function SyncScreen() {
 
   const refreshConflicts = useCallback(async () => {
     setConflicts(await loadConflicts());
-    setRejected(await loadRejected());
+    const rej = await loadRejected();
+    setRejected(rej);
     setRecovery(await loadRecoveryDrafts());
+    // Назва запису з локального сховища його колекції.
+    const titles: Record<string, string> = {};
+    const byCollection = new Map<string, any[]>();
+    for (const item of rej) {
+      if (!byCollection.has(item.collection)) {
+        const rows = await loadData<unknown>(item.collection, []);
+        byCollection.set(item.collection, Array.isArray(rows) ? rows : []);
+      }
+      const row = byCollection.get(item.collection)!.find((r: any) => r && r.id === item.local_id);
+      const title = row?.title ?? row?.name ?? row?.description ?? row?.note;
+      if (typeof title === 'string' && title.trim()) titles[`${item.collection}:${item.local_id}`] = title.trim();
+    }
+    setRejectedTitles(titles);
   }, []);
 
   useEffect(() => { refreshConflicts(); }, [refreshConflicts, rejectedCount]);
@@ -128,10 +153,30 @@ export default function SyncScreen() {
   // «Спробувати ще» — просто випустити з карантину: наступна правка запису
   // покладе його в outbox знову. «Відкинути» робить те саме, але користувач
   // свідомо погоджується, що цей запис на сервер не поїде.
-  const handleRelease = useCallback(async (item: SyncRejection) => {
-    await releaseFromQuarantine(item.collection, item.local_id);
-    await refreshConflicts();
-  }, [refreshConflicts]);
+  const handleRelease = useCallback((item: SyncRejection) => {
+    Alert.alert(tr.uxSyncReleaseTitle, tr.uxSyncReleaseMsg, [
+      { text: tr.cancel, style: 'cancel' },
+      {
+        text: tr.uxSyncReleaseAction,
+        style: 'destructive',
+        onPress: () => {
+          void releaseFromQuarantine(item.collection, item.local_id).then(refreshConflicts);
+        },
+      },
+    ]);
+  }, [refreshConflicts, tr]);
+
+  // ST-SYNC-02: відновлений текст не зникає від одного дотику.
+  const handleDismissDraft = useCallback((id: string) => {
+    Alert.alert(tr.uxSyncDraftDeleteTitle, tr.uxSyncDraftDeleteMsg, [
+      { text: tr.cancel, style: 'cancel' },
+      {
+        text: tr.delete,
+        style: 'destructive',
+        onPress: () => { void dismissRecoveryDraft(id).then(refreshConflicts); },
+      },
+    ]);
+  }, [refreshConflicts, tr]);
 
   // ─── Вирішення конфліктів ──────────────────────────────────────────────────
   const handleResolve = useCallback(async (id: string, choice: 'local' | 'remote') => {
@@ -241,8 +286,10 @@ export default function SyncScreen() {
             {recovery.map(row=><View key={row.id} style={{padding:16,marginBottom:12,backgroundColor:c.card,borderRadius:radius.nested}}>
               <Text style={{color:c.text}}>Локальна чернетка: права змінилися, ваш текст збережено.</Text>
               <Text selectable style={{color:c.text,marginVertical:8}}>{Object.values(row.text).join('\n\n')}</Text>
-              <TouchableOpacity accessibilityRole="button" onPress={()=>void Clipboard.setStringAsync(Object.values(row.text).join('\n\n'))}><Text style={{color:c.text,fontFamily:fontFamily.semibold,textDecorationLine:'underline'}}>Копіювати текст</Text></TouchableOpacity>
-              <TouchableOpacity accessibilityRole="button" onPress={()=>void dismissRecoveryDraft(row.id).then(refreshConflicts)}><Text style={{color:c.sub}}>Видалити чернетку</Text></TouchableOpacity>
+              <View style={{flexDirection:'row',flexWrap:'wrap',gap:16}}>
+                <TouchableOpacity accessibilityRole="button" style={st.textBtn} onPress={()=>void Clipboard.setStringAsync(Object.values(row.text).join('\n\n'))}><Text style={{color:c.text,fontFamily:fontFamily.semibold,textDecorationLine:'underline'}}>Копіювати текст</Text></TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" style={st.textBtn} onPress={()=>handleDismissDraft(row.id)}><Text style={{color:c.red,fontFamily:fontFamily.medium}}>Видалити чернетку</Text></TouchableOpacity>
+              </View>
             </View>)}
             {/* ── CLOUD SYNC CARD ── (Omni: bento-картка з шапкою icon-chip + назва) */}
             <BentoCard title={tr.cloudSync} icon="icloud.fill" accent="info" style={st.card}>
@@ -343,7 +390,7 @@ export default function SyncScreen() {
                       style={[st.hintRow, { backgroundColor: c.dim }]}>
                       <View style={[st.statusDot, { backgroundColor: c.t.accent.coral, marginRight: 0 }]} />
                       <Text style={[st.hintText, { color: c.text, flex: 1 }]} numberOfLines={1}>
-                        {row.collection}
+                        {collectionLabel(row.collection)}
                       </Text>
                       <Text style={[st.hintText, { color: c.text, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'], flex: 0 }]}>
                         {row.count}
@@ -370,12 +417,14 @@ export default function SyncScreen() {
                 Картка вище відповідає за останній обмін, а це — про тригер:
                 чи взагалі хтось збирався синхронізувати без натискання кнопки.
                 Поки ланцюг цілий, панель згорнута в один рядок. */}
-            <SyncDiagnosticsPanel
-              c={c}
-              uiOnline={online}
-              uiAuthStatus={authStatus}
-              uiSyncState={syncState}
-            />
+            {__DEV__ ? (
+              <SyncDiagnosticsPanel
+                c={c}
+                uiOnline={online}
+                uiAuthStatus={authStatus}
+                uiSyncState={syncState}
+              />
+            ) : null}
 
             {/* ── КАРАНТИН ── */}
             {rejected.length > 0 && (
@@ -393,20 +442,20 @@ export default function SyncScreen() {
                       <View style={[st.statusDot, { backgroundColor: c.t.accent.coral, marginRight: 0 }]} />
                       <View style={{ flex: 1 }}>
                         <Text style={[st.hintText, { color: c.text }]} numberOfLines={1}>
-                          {DATA_KEY_LABELS[item.collection] ?? item.collection}
+                          {collectionLabel(item.collection)}
                           {' · '}
-                          {item.local_id}
+                          {rejectedTitles[`${item.collection}:${item.local_id}`] ?? tr.uxSyncUntitledRecord}
                         </Text>
                         <Text style={[st.hintText, { color: c.sub }]} numberOfLines={2}>
                           {item.detail ?? item.reason}
                         </Text>
                       </View>
                       <TouchableOpacity
-                        onPress={() => void handleRelease(item)}
-                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        onPress={() => handleRelease(item)}
                         accessibilityRole="button"
-                        accessibilityLabel="Прибрати з карантину">
-                        <IconSymbol name="xmark" size={14} color={c.sub} />
+                        accessibilityLabel={tr.uxSyncReleaseAction}
+                        style={st.textBtn}>
+                        <Text style={{ color: c.text, fontSize: 12, fontFamily: fontFamily.semibold }}>{tr.uxSyncReleaseAction}</Text>
                       </TouchableOpacity>
                     </View>
                   ))}
@@ -420,22 +469,41 @@ export default function SyncScreen() {
                 <Text style={[st.sectionLabel, { color: c.sub }]}>Конфлікти ({conflicts.length})</Text>
                 {conflicts.map(conflict => (
                   <ConflictCard key={conflict.id} conflict={conflict}
+                    label={collectionLabel(conflict.dataKey)}
                     onResolve={handleResolve} c={c} isDark={isDark} />
                 ))}
               </View>
             )}
 
             {/* ── SUCCESS CLOUD ── */}
+            {/* ST-SYNC-01: «успішно» — лише коли справді нічого не висить. */}
             {syncState === 'idle' && conflicts.length === 0 && lastSyncAt && (
-              <View style={[st.banner, { backgroundColor: c.card }, shadow[isDark ? 'dark' : 'light'].card]}>
-                <View style={[st.bannerIcon, { backgroundColor: c.green + '1F' }]}>
-                  <IconSymbol name="checkmark" size={18} color={c.green} />
+              pendingCount === 0 && rejected.length === 0 && localOnly.total === 0 ? (
+                <View style={[st.banner, { backgroundColor: c.card }, shadow[isDark ? 'dark' : 'light'].card]}>
+                  <View style={[st.bannerIcon, { backgroundColor: c.green + '1F' }]}>
+                    <IconSymbol name="checkmark" size={18} color={c.green} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[st.bannerTitle, { color: c.text }]}>Синхронізовано успішно</Text>
+                    <Text style={[st.bannerSub, { color: c.sub }]}>Всі дані актуальні</Text>
+                  </View>
                 </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[st.bannerTitle, { color: c.text }]}>Синхронізовано успішно</Text>
-                  <Text style={[st.bannerSub, { color: c.sub }]}>Всі дані актуальні</Text>
+              ) : (
+                <View style={[st.banner, { backgroundColor: c.card }, shadow[isDark ? 'dark' : 'light'].card]}>
+                  <View style={[st.bannerIcon, { backgroundColor: c.dim }]}>
+                    <IconSymbol name="info.circle" size={18} color={c.sub} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[st.bannerTitle, { color: c.text }]}>{tr.uxSyncNeutralTitle}</Text>
+                    <Text style={[st.bannerSub, { color: c.sub }]}>
+                      {tr.uxSyncNeutralSummary
+                        .replace('{pending}', String(pendingCount))
+                        .replace('{rejected}', String(rejected.length))
+                        .replace('{local}', String(localOnly.total))}
+                    </Text>
+                  </View>
                 </View>
-              </View>
+              )
             )}
 
         </ScrollView>
@@ -448,14 +516,15 @@ export default function SyncScreen() {
 
 interface ConflictCardProps {
   conflict: SyncConflict;
+  /** Людська назва колекції (SYNC-RAW-IDS), а не ключ сховища. */
+  label: string;
   onResolve: (id: string, choice: 'local' | 'remote') => void;
   c: Palette;
   isDark: boolean;
 }
 
-const ConflictCard = React.memo(function ConflictCard({ conflict, onResolve, c, isDark }: ConflictCardProps) {
-  const label = DATA_KEY_LABELS[conflict.dataKey] ?? conflict.dataKey;
-  const name = conflict.local?.title ?? conflict.local?.name ?? `#${String(conflict.local?.id ?? '').slice(0, 6)}`;
+const ConflictCard = React.memo(function ConflictCard({ conflict, label, onResolve, c, isDark }: ConflictCardProps) {
+  const name = conflict.local?.title ?? conflict.local?.name ?? conflict.remote?.title ?? conflict.remote?.name ?? '—';
   const diffs = getFieldDiffs(conflict.local, conflict.remote);
 
   return (
@@ -581,4 +650,5 @@ const st = StyleSheet.create({
   conflictActions:{ flexDirection: 'row', gap: 8, padding: 12, borderTopWidth: StyleSheet.hairlineWidth },
   resolveBtn:    { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 44, borderRadius: radius.pill },
   resolveBtnText:{ fontSize: 13, fontFamily: fontFamily.semibold },
+  textBtn:       { minHeight: 44, minWidth: 44, justifyContent: 'center', paddingHorizontal: 4 },
 });

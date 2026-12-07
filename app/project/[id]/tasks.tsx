@@ -77,11 +77,14 @@ import { draftDeadlineFields, useTaskEditor } from '@/hooks/use-task-editor';
 import { applyDeadlineFields, deadlineDayKey, moveDeadlineToDay } from '@/utils/taskDeadline';
 import { useToday } from '@/hooks/use-today';
 import { appendHistory, makeHistoryEvent } from '@/utils/taskHistory';
-import { reopenColumnId, reopenSubtasks, withReopenInfo } from '@/utils/taskCompletion';
+import { reopenSubtasks, withReopenInfo } from '@/utils/taskCompletion';
+import { toggleTaskInList, undoToggleInList } from '@/utils/taskToggle';
+import { useOptionSheet } from '@/components/tasks/card/fields';
 import { applyFormSprint } from '@/utils/sprintUtils';
 import { priorityFields } from '@/utils/taskUtils';
 import { useProjectTaskCard } from '@/components/projects/ProjectTaskCard';
-import { TasksTodayPane } from '@/components/tasks/TasksTodayPane';
+import { TasksTodayPaneEditable } from '@/components/tasks/TasksTodayPaneEditable';
+import { SubtaskInputScrollContext } from '@/components/tasks/TaskSubtasks';
 import type { TaskDetailTab } from '@/components/tasks/TaskDetailHeader';
 import { ProjectGantt } from '@/components/projects/ProjectGantt';
 import { ProjectScreenShell, projectShellColors } from '@/components/projects/ProjectScreenShell';
@@ -106,6 +109,10 @@ import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
 import { projectRoute } from '@/constants/projectNav';
 import { useI18n } from '@/store/i18n';
 import { refreshProjectNow } from '@/store/project-sync';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { wsCardFieldsByProject, wsFieldsFromMap, wsDefaultMineFilter, wsProjectViewOverride, wsSummaryFor, wsTimelineOffered } from '@/utils/integrationDisplay';
+import { guardWsTasks, splitWsDeletable, isWsDeleteBlocked, isWsMirrorTask } from '@/utils/wsTask';
+import { confirmUnlinkWsTask, useWsLocalOnlyFields } from '@/components/tasks/WsTaskBadge';
 import { loadData, loadDataResult, retryStorageRead } from '@/store/storage';
 import { updateSynced } from '@/store/synced-storage';
 import { useTimerContext } from '@/store/timer-context';
@@ -120,7 +127,6 @@ import {
 } from '@/utils/taskListView';
 import {
   boardColumnForTask, mergeTaskStatusColumns, orderColumnsForList, personalEquivalentStrict,
-  scopedColumnFor,
   type TaskStatusColumn,
 } from '@/utils/taskStatuses';
 import { saveStatusLink } from '@/store/status-links';
@@ -211,18 +217,55 @@ export default function ProjectTasksScreen() {
   // і щойно позначена «готово» задача не має раптово зникати з-під пальця.
   const [query, setQuery] = useState('');
   const [mineOnly, setMineOnly] = useState(false);
+  // ─── WS-дзеркало (worksection-2way §C4/§G4/§I4) ──────────────────────────
+  const integrations = useProjectIntegrations();
+  const wsSummary = wsSummaryFor(projectId, integrations);
+  const wsLocalOnlyFields = useWsLocalOnlyFields();
+  const [localOnlyChoice, setLocalOnlyChoice] = useState(false);
+  const wsFieldsMap = useMemo(() => wsCardFieldsByProject(integrations), [integrations]);
+  /** D3: контекст прав для WS-задачі дзеркала — лише зіставлені з WS редагують. */
+  const wsRightsCtx = useCallback(
+    (task: Task) => (isWsMirrorTask(task, integrations) ? { wsEditors: wsSummary?.wsEditors ?? [] } : undefined),
+    [integrations, wsSummary],
+  );
   const [showMenu, setShowMenu] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const today = useToday();
   const composer = useTaskEditor('', today);
   const { show: showToast, element: toastElement, visible: toastVisible } = useUndoToast(true);
+  // Вибір колонки/статусу — список, а не Alert: на Android той показує лише
+  // три кнопки, і решта колонок дошки зникала (ST-ANDROID-08).
+  const { open: openOptionSheet, element: optionSheetElement } = useOptionSheet();
   const [filter] = useState<Filter>('all');
   // «Дошка» — це режим «Колонки» зон (паритет із вебом і особистими Завданнями).
   // Календар і Таймлайн лишаються окремими гілками рендера нижче.
   const zoneView = zoneState.view;
   const zoneSetView = zoneState.setView;
-  const view = (zoneView === 'columns' ? 'board' : 'list') as ViewMode;
-  const setView = useCallback((v: 'list' | 'board') => zoneSetView(v === 'board' ? 'columns' : 'list'), [zoneSetView]);
+  /**
+   * I4: опції дзеркала при відкритті проєкту (на кожне монтування екрана):
+   * `filter=mine` вмикає «Мої»; `defaultView=kanban` — дошка,
+   * `defaultView=timeline` — гілка «Таймлайн» нижче (Гант + дати), якщо вид
+   * не прийшов у маршруті (`?view=`). Це локальне, НЕ збережене
+   * перевизначення: налаштування зони спільне для всіх проєктів, і запис у
+   * нього змінив би вид інших проєктів. Ручний вибір «Список»/«Дошка» його
+   * знімає; «Таймлайн» у перемикачі є лише в такому дзеркалі (wsTimelineOffered).
+   */
+  const { view: viewParam } = useLocalSearchParams<{ view?: string }>();
+  const [wsViewOverride, setWsViewOverride] = useState<'board' | 'timeline' | null>(null);
+  const wsInitApplied = useRef(false);
+  useEffect(() => {
+    if (!wsSummary || wsInitApplied.current) return;
+    wsInitApplied.current = true;
+    if (wsDefaultMineFilter(wsSummary)) setMineOnly(true);
+    setWsViewOverride(wsProjectViewOverride(wsSummary, !!viewParam));
+  }, [wsSummary, viewParam]);
+  const timelineOffered = wsTimelineOffered(wsSummary);
+  const view = (wsViewOverride ?? (zoneView === 'columns' ? 'board' : 'list')) as ViewMode;
+  const setView = useCallback((v: 'list' | 'board' | 'timeline') => {
+    if (v === 'timeline') { setWsViewOverride('timeline'); return; }
+    setWsViewOverride(null);
+    zoneSetView(v === 'board' ? 'columns' : 'list');
+  }, [zoneSetView]);
   // Список (contract §3: «Список — групування за статусом/пріоритетом/
   // спринтом, фільтри») — 'none' лишає плаский список, як і було.
   const [groupBy, setGroupBy] = useState<ProjectListGroupBy>('none');
@@ -413,44 +456,45 @@ export default function ProjectTasksScreen() {
     return level === null ? '' : tr.priorityA11y.replace('{level}', priorityLevelLabel(level));
   }, [tr]);
 
+  /**
+   * Чекбокс задачі — спільне правило utils/taskToggle.ts (колонка проєкту,
+   * повернення в колонку, звідки завершили, підзавдання, історія, наступна
+   * копія повтору). Після «готово» — тост «Скасувати»; збій запису — тост
+   * помилки замість мовчання (ST-PROJ-14).
+   */
   const toggleTask = useCallback(async (task: Task) => {
-    if (!taskRights(task,teamRole,String(user?.id??'')).execute) return;
+    if (!taskRights(task,teamRole,String(user?.id??''),wsRightsCtx(task)).execute) return;
     if(task.reviewRequired || task.resultRequirements?.length) {selectTask(task,'team');return;}
-    let becameDone = false;
+    let result: ReturnType<typeof toggleTaskInList<Task>> | null = null;
     try {
       await trackWrite(async () => {
-        const updated = await updateSynced<Task>('tasks', fresh => fresh.map(t => {
-          if (t.id !== task.id) return t;
-          becameDone = t.status !== 'done';
-          const status = t.status === 'done' ? 'active' : 'done';
-          // Колонка проєкту, що відповідає новому статусу — інакше швидка
-          // відмітка тут міняла лише `status`, а `kanbanColumnId` лишався
-          // старим, і задача «готово» стояла на дошці в колонці «todo»
-          // назавжди (review finding).
-          const fallback = scopedColumnFor(columns, projectId, status === 'done' ? 'done' : 'todo')?.id ?? t.kanbanColumnId;
-          if (status === 'done') {
-            return closeSubtasksOnDone(t, {
-              ...t, status, kanbanColumnId: fallback,
-              history: withReopenInfo(appendHistory(t, 'done'), t),
-            });
-          }
-          // «Не готово» — назад у колонку, з якої завершили, і лише ті
-          // підзавдання, що були відкриті (utils/taskCompletion.ts).
-          return {
-            ...t, status,
-            kanbanColumnId: reopenColumnId(t, boardColumns, fallback),
-            subtasks: reopenSubtasks(t),
-            history: appendHistory(t, 'active'),
-          };
-        }));
+        const updated = await updateSynced<Task>('tasks', fresh => {
+          result = toggleTaskInList(fresh, task.id, columns);
+          // «Завершити» WS-задачу: статус іде у WS, чекліст (read-only) — ні.
+          return guardWsTasks(fresh, result.tasks, integrations);
+        });
         setTasks(updated);
       }, TASKS_KEY_ONLY);
       haptic.light();
-      if (becameDone) await stopTimerForTask(task.id);
+      const done = result as ReturnType<typeof toggleTaskInList<Task>> | null;
+      if (done?.becameDone && done.prev) {
+        await stopTimerForTask(task.id);
+        const snapshot = done.prev;
+        showToast(tr.taskMarkedDone, () => {
+          void trackWrite(async () => {
+            const restored = await updateSynced<Task>('tasks', fresh => undoToggleInList(fresh, snapshot));
+            setTasks(restored);
+          }, TASKS_KEY_ONLY).catch(e => {
+            if (__DEV__) console.warn('[project/tasks] скасування відмітки не вдалося:', e);
+            showToast(tr.dayActErrSave);
+          });
+        });
+      }
     } catch (e) {
       if (__DEV__) console.warn('[project/tasks] відмітка не вдалася:', e);
+      showToast(tr.dayActErrSave);
     }
-  }, [teamRole, user?.id, selectTask, trackWrite, stopTimerForTask, columns, projectId, boardColumns]);
+  }, [teamRole, user?.id, selectTask, trackWrite, stopTimerForTask, columns, showToast, tr.taskMarkedDone, tr.dayActErrSave, integrations, wsRightsCtx]);
 
   const openTask = useCallback((task: Task) => selectTask(task), [selectTask]);
 
@@ -470,26 +514,25 @@ export default function ProjectTasksScreen() {
     if (!projectId || !column.projectId || !user?.id || task.assigneeId !== user.id) return;
     if (personalEquivalentStrict(column, columns)) return;
     const personal = mergeTaskStatusColumns(columns);
-    Alert.alert(
-      tr.statusLinkAskPersonalTitle,
-      tr.statusLinkAskPersonalBody.replace('{name}', column.name).replace('{project}', project?.name ?? ''),
-      [
-        ...personal.map(target => ({
-          text: target.name,
-          onPress: () => void saveStatusLink(target, projectId, column.id),
-        })),
-        { text: tr.statusLinkKeepAsIs, style: 'cancel' as const },
-      ],
-    );
-  }, [projectId, user?.id, columns, project?.name, tr]);
+    openOptionSheet({
+      title: tr.statusLinkAskPersonalTitle,
+      message: tr.statusLinkAskPersonalBody.replace('{name}', column.name).replace('{project}', project?.name ?? ''),
+      options: personal.map(target => ({
+        label: target.name,
+        color: target.color,
+        onPress: () => void saveStatusLink(target, projectId, column.id),
+      })),
+      cancelLabel: tr.statusLinkKeepAsIs,
+    });
+  }, [projectId, user?.id, columns, project?.name, tr, openOptionSheet]);
 
   const moveToColumn = useCallback(async (task: Task, column: TaskStatusColumn) => {
-    if (!taskRights(task,teamRole,String(user?.id??'')).execute || column.id === task.kanbanColumnId) return;
+    if (!taskRights(task,teamRole,String(user?.id??''),wsRightsCtx(task)).execute || column.id === task.kanbanColumnId) return;
     if(task.reviewRequired || (column.isDone && task.resultRequirements?.length)){selectTask(task,'team');return;}
     let becameDone = false;
     try {
       await trackWrite(async () => {
-        const updated = await updateSynced<Task>('tasks', fresh => fresh.map(t => {
+        const updated = await updateSynced<Task>('tasks', fresh => guardWsTasks(fresh, fresh.map(t => {
           if (t.id !== task.id) return t;
           becameDone = column.isDone && t.status !== 'done';
           const history = appendHistory(t, column.isDone ? 'done' : 'active', column.name);
@@ -500,7 +543,7 @@ export default function ProjectTasksScreen() {
             ...(!column.isDone && t.status === 'done' ? { subtasks: reopenSubtasks(t) } : {}),
             history: column.isDone ? withReopenInfo(history, t) : history,
           });
-        }));
+        }), integrations));
         setTasks(updated);
       }, TASKS_KEY_ONLY);
       haptic.light();
@@ -508,22 +551,20 @@ export default function ProjectTasksScreen() {
       askPersonalStatusLink(task, column);
     } catch (e) {
       if (__DEV__) console.warn('[project/tasks] перенесення в колонку не вдалося:', e);
+      showToast(tr.dayActErrSave);
     }
-  }, [teamRole, user?.id, selectTask, trackWrite, stopTimerForTask, askPersonalStatusLink]);
+  }, [teamRole, user?.id, selectTask, trackWrite, stopTimerForTask, askPersonalStatusLink, showToast, tr.dayActErrSave, integrations, wsRightsCtx]);
 
   const openColumnPicker = useCallback((task: Task) => {
-    Alert.alert(
-      task.title,
-      undefined,
-      [
-        ...boardColumns.map(column => ({
-          text: column.name,
-          onPress: () => void moveToColumn(task, column),
-        })),
-        { text: tr.cancel, style: 'cancel' as const },
-      ],
-    );
-  }, [boardColumns, moveToColumn, tr.cancel]);
+    openOptionSheet({
+      title: task.title,
+      options: boardColumns.map(column => ({
+        label: column.name,
+        color: column.color,
+        onPress: () => void moveToColumn(task, column),
+      })),
+    });
+  }, [boardColumns, moveToColumn, openOptionSheet]);
 
   /**
    * Єдина точка створення задачі на екрані: коротка форма (TaskQuickCreate) —
@@ -583,6 +624,8 @@ export default function ProjectTasksScreen() {
       assigneeId: me,
       timeEntries: [],
       history: [makeHistoryEvent('created')],
+      // C4: «Лише в Flowi» — лише `true` або нічого, далі незмінне.
+      ...wsLocalOnlyFields(projectId, localOnlyChoice),
     };
     const created = applyFormSprint(base, sprints, draft.sprintId);
     try {
@@ -596,9 +639,10 @@ export default function ProjectTasksScreen() {
     }
     haptic.success();
     composerReset(firstOpenColumnId, { projectId, sprintId: null });
+    setLocalOnlyChoice(false);
     setShowAdd(false);
     return created;
-  }, [composer.draft, canEdit, projectId, boardColumns, firstOpenColumnId, user?.id, sprints, trackWrite, composerReset]);
+  }, [composer.draft, canEdit, projectId, boardColumns, firstOpenColumnId, user?.id, sprints, trackWrite, composerReset, wsLocalOnlyFields, localOnlyChoice]);
 
   const createAndOpen = useCallback(() => {
     void createTask().then(created => {
@@ -630,6 +674,9 @@ export default function ProjectTasksScreen() {
   const saveDates = useCallback(async () => {
     if (!canEdit || !editingDates) return;
     const { id } = editingDates;
+    // D3: WS-задача дзеркала — лише зіставлені з WS (і з правом планувати).
+    const target = tasks.find(t => t.id === id);
+    if (target && !taskRights(target, teamRole, String(user?.id ?? ''), wsRightsCtx(target)).plan) { setEditingDates(null); return; }
     // resolveTimelineDatePatch (utils/dateUtils.ts): порівнює з `orig*` —
     // значенням на момент відкриття форми, а не з тим, що вже в задачі —
     // і НЕ повертає поле, якого людина не торкалась (review finding:
@@ -642,7 +689,7 @@ export default function ProjectTasksScreen() {
     }
     try {
       await trackWrite(async () => {
-        const updated = await updateSynced<Task>('tasks', fresh => fresh.map(t => {
+        const updated = await updateSynced<Task>('tasks', fresh => guardWsTasks(fresh, fresh.map(t => {
           if (t.id !== id) return t;
           const next = { ...t };
           if ('startDate' in patch) next.startDate = patch.startDate ?? undefined;
@@ -656,14 +703,14 @@ export default function ProjectTasksScreen() {
             applyDeadlineFields(next, moved ?? { deadline: null });
           }
           return next;
-        }));
+        }), integrations));
         setTasks(updated);
       }, TASKS_KEY_ONLY);
     } catch (e) {
       if (__DEV__) console.warn('[project/tasks] збереження дат не вдалося:', e);
     }
     setEditingDates(null);
-  }, [canEdit, editingDates, trackWrite, tr.error, tr.invalidDateInput]);
+  }, [canEdit, editingDates, trackWrite, tr.error, tr.invalidDateInput, tasks, teamRole, user?.id, wsRightsCtx, integrations]);
 
   /**
    * Тягнення краю смуги на Таймлайні (contract §3 «тягнення країв змінює
@@ -675,84 +722,93 @@ export default function ProjectTasksScreen() {
     if (!canEdit) return;
     const task = tasks.find(t => t.id === taskId);
     if (!task) return;
+    // D3 + B3: WS-задача — лише зіставлені; дата початку WS-задачі лише для читання.
+    if (!taskRights(task, teamRole, String(user?.id ?? ''), wsRightsCtx(task)).plan) {
+      if (isWsMirrorTask(task, integrations)) showToast(tr.integrationsHub.wsReadOnlyUnmapped);
+      return;
+    }
+    if (edge === 'start' && isWsMirrorTask(task, integrations)) { showToast(tr.integrationsHub.wsStartLocked); return; }
     const patch = shiftGanttEdge(task, edge, deltaDays);
     if (!patch) return; // 0 днів, зіпсована дата, або зробило б тривалість від'ємною
     try {
       await trackWrite(async () => {
-        const updated = await updateSynced<Task>('tasks', fresh => fresh.map(t => {
+        const updated = await updateSynced<Task>('tasks', fresh => guardWsTasks(fresh, fresh.map(t => {
           if (t.id !== taskId) return t;
           if ('startDate' in patch) return { ...t, startDate: patch.startDate };
           // Кінець смуги — дедлайн: точний переїжджає зі своїм часом і новим
           // deadlineTimeAt (C1), добовий — полудень нової доби (C2).
           return applyDeadlineFields({ ...t }, patch);
-        }));
+        }), integrations));
         setTasks(updated);
       }, TASKS_KEY_ONLY);
       haptic.light();
     } catch (e) {
       if (__DEV__) console.warn('[project/tasks] тягнення краю не вдалося:', e);
     }
-  }, [canEdit, tasks, trackWrite]);
+  }, [canEdit, tasks, trackWrite, teamRole, user?.id, wsRightsCtx, integrations, showToast, tr.integrationsHub]);
 
   /** Одна точка запису для картки: свіжий масив зі сховища + trackWrite. */
   const writeTask = useCallback(async (taskId: string, patch: (t: Task) => Task) => {
     try {
       await trackWrite(async () => {
-        const updated = await updateSynced<Task>('tasks', fresh => fresh.map(t => (t.id === taskId ? patch(t) : t)));
+        const updated = await updateSynced<Task>('tasks', fresh => guardWsTasks(fresh, fresh.map(t => (t.id === taskId ? patch(t) : t)), integrations));
         setTasks(updated);
       }, TASKS_KEY_ONLY);
     } catch (e) {
       if (__DEV__) console.warn('[project/tasks] правка картки не вдалася:', e);
     }
-  }, [trackWrite]);
+  }, [trackWrite, integrations]);
 
+  // Одна задача — без «не можна скасувати» (TASK-DELETE-UNDO): одразу після
+  // видалення є «Скасувати», і діалог про незворотність собі суперечив.
   const deleteTask = useCallback((task: Task) => {
-    Alert.alert(tr.deletePermanently, `«${task.title}»\n${tr.cannotUndo}`, [
-      { text: tr.cancel, style: 'cancel' },
-      {
-        text: tr.delete,
-        style: 'destructive',
-        onPress: () => {
-          if (selectedIdRef.current === task.id) setSelectedId(null);
-          void (async () => {
-            try {
-              await stopTimerForTask(task.id);
-              await trackWrite(async () => {
-                const updated = await updateSynced<Task>('tasks', fresh => fresh.filter(t => t.id !== task.id));
-                setTasks(updated);
-              }, TASKS_KEY_ONLY);
-              // Undo — як на особистому екрані: той самий запис повертається.
-              showToast(tr.taskDeleted, () => {
-                void trackWrite(async () => {
-                  const restored = await updateSynced<Task>('tasks', fresh => (fresh.some(t => t.id === task.id) ? fresh : [...fresh, task]));
-                  setTasks(restored);
-                }, TASKS_KEY_ONLY).catch(e => { if (__DEV__) console.warn('[project/tasks] відновлення не вдалося:', e); });
-              });
-            } catch (e) {
-              if (__DEV__) console.warn('[project/tasks] видалення не вдалося:', e);
-            }
-          })();
-        },
-      },
-    ]);
+    if (selectedIdRef.current === task.id) setSelectedId(null);
+    haptic.light();
+    void (async () => {
+      try {
+        await stopTimerForTask(task.id);
+        await trackWrite(async () => {
+          const updated = await updateSynced<Task>('tasks', fresh => fresh.filter(t => t.id !== task.id));
+          setTasks(updated);
+        }, TASKS_KEY_ONLY);
+        // Undo — як на особистому екрані: той самий запис повертається.
+        showToast(`${tr.taskDeleted}: «${task.title}»`, () => {
+          void trackWrite(async () => {
+            const restored = await updateSynced<Task>('tasks', fresh => (fresh.some(t => t.id === task.id) ? fresh : [...fresh, task]));
+            setTasks(restored);
+          }, TASKS_KEY_ONLY).catch(e => {
+            if (__DEV__) console.warn('[project/tasks] відновлення не вдалося:', e);
+            showToast(tr.dayActErrSave);
+          });
+        });
+      } catch (e) {
+        if (__DEV__) console.warn('[project/tasks] видалення не вдалося:', e);
+        showToast(tr.dayActErrSave);
+      }
+    })();
   }, [tr, trackWrite, stopTimerForTask, showToast, setSelectedId]);
 
   // ─── Свайп рядка й масовий вибір (Layout System v2.4) ────────────────────
   // Ті самі права, що й з картки: відмітити — `taskRights().execute`,
   // видалити — лише лід (як кнопка «Видалити» у футері useProjectTaskCard).
   const myId = String(user?.id ?? '');
-  const canExecuteTask = useCallback((task: Task) => taskRights(task, teamRole, myId).execute, [teamRole, myId]);
-  const canDeleteTask = useCallback((task: Task) => canExecuteTask(task) && isLead(teamRole), [canExecuteTask, teamRole]);
+  const canExecuteTask = useCallback((task: Task) => taskRights(task, teamRole, myId, wsRightsCtx(task)).execute, [teamRole, myId, wsRightsCtx]);
+  // G4: WS-задачу дзеркала не видаляють — «Завершити» або «Відвʼязати» в картці.
+  const canDeleteTask = useCallback((task: Task) => canExecuteTask(task) && isLead(teamRole) && !isWsDeleteBlocked(task, integrations), [canExecuteTask, teamRole, integrations]);
 
-  /** Свайп вліво: «В архів» (= виконано, завершені йдуть в Архів проєкту) і «Видалити». */
+  /** Свайп вліво: «Виконано» (завершені потім ідуть в Архів проєкту) і «Видалити». */
   const swipeActionsFor = useCallback((task: Task): SwipeAction[] => [
     ...(task.status !== 'done' && canExecuteTask(task)
-      ? [{ key: 'archive', label: tr.archive, icon: 'archivebox.fill' as const, tone: 'success' as const, onPress: () => { void toggleTask(task); }, testID: `swipe-archive-${task.id}` }]
+      // Підпис і значок — те, що дія робить (ST-TASKS-12); ключ і testID ті самі.
+      ? [{ key: 'archive', label: tr.completed, icon: 'checkmark.circle.fill' as const, tone: 'success' as const, onPress: () => { void toggleTask(task); }, testID: `swipe-archive-${task.id}` }]
       : []),
     ...(canDeleteTask(task)
       ? [{ key: 'delete', label: tr.delete, icon: 'trash.fill' as const, tone: 'danger' as const, onPress: () => deleteTask(task), testID: `swipe-delete-${task.id}` }]
-      : []),
-  ], [canExecuteTask, canDeleteTask, toggleTask, deleteTask, tr.archive, tr.delete]);
+      // G4: свайп WS-задачі дзеркала — «Відвʼязати від WS» замість «Видалити».
+      : isWsDeleteBlocked(task, integrations) && canExecuteTask(task) && projectId
+        ? [{ key: 'unlink', label: tr.integrationsHub.wsUnlink, icon: 'link' as const, tone: 'neutral' as const, onPress: () => confirmUnlinkWsTask(projectId, task.id, tr), testID: `swipe-unlink-${task.id}` }]
+        : []),
+  ], [canExecuteTask, canDeleteTask, toggleTask, deleteTask, tr, integrations, projectId]);
 
   /** Масовий вибір: довгий тап по рядку списку; далі тапи додають/знімають. */
   const [bulkIds, setBulkIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -785,25 +841,33 @@ export default function ProjectTasksScreen() {
   const bulkMove = useCallback(() => {
     const targets = bulkTasks.filter(canExecuteTask);
     if (!targets.length) return;
-    Alert.alert(tr.statusLabel, `${targets.length} × ${tr.tasks}`, [
-      ...boardColumns.map(column => ({
-        text: column.name,
+    openOptionSheet({
+      title: tr.statusLabel,
+      message: `${targets.length} × ${tr.tasks}`,
+      options: boardColumns.map(column => ({
+        label: column.name,
+        color: column.color,
         onPress: () => {
           clearBulk();
           void (async () => { for (const t of targets) await moveToColumn(t, column); })();
         },
       })),
-      { text: tr.cancel, style: 'cancel' as const },
-    ]);
-  }, [bulkTasks, canExecuteTask, boardColumns, moveToColumn, clearBulk, tr.statusLabel, tr.tasks, tr.cancel]);
+    });
+  }, [bulkTasks, canExecuteTask, boardColumns, moveToColumn, clearBulk, tr.statusLabel, tr.tasks, openOptionSheet]);
 
   /** Видалення набору: одне підтвердження, зупинка таймерів, один undo на весь набір. */
   const bulkDelete = useCallback(() => {
-    const doomed = bulkTasks.filter(canDeleteTask);
+    // G4: WS-задачі пропускаються з підсумком «N задач з WS пропущено».
+    const { deletable, skipped } = splitWsDeletable(bulkTasks, integrations);
+    if (skipped.length) showToast(tr.integrationsHub.wsBulkSkipped.replace('{count}', String(skipped.length)));
+    const doomed = deletable.filter(canDeleteTask);
     if (!doomed.length) return;
+    // Підтвердження лишається, але без «не можна скасувати»: тост відновлює набір.
     Alert.alert(
-      tr.deletePermanently,
-      doomed.length === 1 ? `«${doomed[0].title}»\n${tr.cannotUndo}` : `${doomed.length} × ${tr.tasks}\n${tr.cannotUndo}`,
+      tr.uxTasksDeleteTitle,
+      doomed.length === 1
+        ? `«${doomed[0].title}»\n${tr.uxTasksDeleteUndoHint}`
+        : `${tr.uxTasksBulkDeleteBody.replace('{n}', String(doomed.length))}\n${tr.uxTasksDeleteUndoHint}`,
       [
         { text: tr.cancel, style: 'cancel' },
         {
@@ -828,19 +892,20 @@ export default function ProjectTasksScreen() {
                 });
               } catch (e) {
                 if (__DEV__) console.warn('[project/tasks] масове видалення не вдалося:', e);
+                showToast(tr.dayActErrSave);
               }
             })();
           },
         },
       ],
     );
-  }, [bulkTasks, canDeleteTask, clearBulk, setSelectedId, stopTimerForTask, trackWrite, showToast, tr]);
+  }, [bulkTasks, canDeleteTask, clearBulk, setSelectedId, stopTimerForTask, trackWrite, showToast, tr, integrations]);
 
   const bulkActions = useMemo<BulkAction[]>(() => [
     { key: 'done', label: tr.completed, icon: 'checkmark.circle.fill', onPress: () => { void bulkMarkDone(); }, disabled: !bulkTasks.some(t => t.status !== 'done' && canExecuteTask(t)), testID: 'project-bulk-done' },
     { key: 'move', label: tr.statusLabel, icon: 'square.grid.2x2', onPress: bulkMove, disabled: !bulkTasks.some(canExecuteTask), testID: 'project-bulk-move' },
-    { key: 'delete', label: tr.delete, icon: 'trash.fill', tone: 'danger', onPress: bulkDelete, disabled: !bulkTasks.some(canDeleteTask), testID: 'project-bulk-delete' },
-  ], [tr.completed, tr.statusLabel, tr.delete, bulkMarkDone, bulkMove, bulkDelete, bulkTasks, canExecuteTask, canDeleteTask]);
+    { key: 'delete', label: tr.delete, icon: 'trash.fill', tone: 'danger', onPress: bulkDelete, disabled: !bulkTasks.some(t => canDeleteTask(t) || isWsDeleteBlocked(t, integrations)), testID: 'project-bulk-delete' },
+  ], [tr.completed, tr.statusLabel, tr.delete, bulkMarkDone, bulkMove, bulkDelete, bulkTasks, canExecuteTask, canDeleteTask, integrations]);
 
   /** Тап по рядку: у режимі вибору — перемикає вибір, інакше відкриває картку. */
   const pressTask = useCallback((task: Task) => {
@@ -865,7 +930,7 @@ export default function ProjectTasksScreen() {
     sprints,
     write: writeTask,
     onDelete: deleteTask,
-    onMoved: name => showToast(tr.taskMovedToProject.replace('{project}', name)),
+    onMoved: (name, wsNote) => showToast([tr.taskMovedToProject.replace('{project}', name), wsNote].filter(Boolean).join(' ')),
     onClose: () => setSelectedId(null),
     // Ручку малює нижній аркуш зони (BottomSheet), панель iPad її не має.
     wide: true,
@@ -908,6 +973,9 @@ export default function ProjectTasksScreen() {
   const menuItems: TasksMenuItem[] = [
     { key: 'view-list', icon: 'list.bullet', label: tr.projectViewList, checked: view === 'list', onPress: () => setView('list'), color: c.accent },
     { key: 'view-board', icon: 'square.grid.2x2', label: tr.projectViewBoard, checked: view === 'board', onPress: () => setView('board'), color: c.accent },
+    ...(timelineOffered || view === 'timeline'
+      ? [{ key: 'view-timeline', icon: 'chart.bar.xaxis' as const, label: tr.integrationsHub.wsViewTimeline, checked: view === 'timeline', onPress: () => setView('timeline'), color: c.accent }]
+      : []),
     ...(view === 'list' ? GROUP_BY_OPTIONS.map((opt, index) => ({
       key: `group-${opt.key}`,
       icon: 'rectangle.3.group' as const,
@@ -930,6 +998,7 @@ export default function ProjectTasksScreen() {
     <SwipeRow key={task.id} actions={swipeActionsFor(task)} enabled={!selectionMode} radius={radius.nested} testID={`project-task-row-${task.id}`}>
       {a11y => (
         <TaskCompactCard
+          wsFields={wsFieldsFromMap(task, wsFieldsMap)}
           hideProject
           task={task}
           statusColumn={boardColumnForTask(task, boardColumns, columns) ?? boardColumns[0]}
@@ -954,6 +1023,12 @@ export default function ProjectTasksScreen() {
     </SwipeRow>
   );
 
+  /** Поле підзавдання в картці → прокрутка деталі (detailScrollRef, taskCardZone). */
+  const scrollDetailToInput = useCallback((node: number) => {
+    detailScrollRef.current?.scrollResponderScrollNativeHandleToKeyboard?.(node, 96, true);
+  }, []);
+  /** Колонки дошки, розгорнуті «Показати всі». */
+  const [expandedBoardCols, setExpandedBoardCols] = useState<ReadonlySet<string>>(() => new Set());
   /** Колонки дошки (KanbanPager): ті самі відфільтровані задачі, порядок дошки. */
   const kanbanColumns = useMemo(() => {
     if (view !== 'board') return [] as (KanbanColumn & { all: Task[]; visible: Task[] })[];
@@ -962,10 +1037,12 @@ export default function ProjectTasksScreen() {
       // висячим kanbanColumnId опинялась у ПЕРШІЙ колонці (review finding).
       const all = filtered.filter(t => boardColumnForTask(t, boardColumns, columns)?.id === col.id);
       // Рішення власника (п. 7+8, паритет з вебом): щойно створені — першими.
-      const visible = limitBoardColumn(all, boardNow).visible.slice(0, 5);
+      // «Показати всі» розгортає САМЕ цю колонку на місці (ST-PROJ-15), а не
+      // перемикає весь екран на Список.
+      const visible = expandedBoardCols.has(col.id) ? all : limitBoardColumn(all, boardNow).visible.slice(0, 5);
       return { key: col.id, title: col.name, color: col.color, count: all.length, all, visible };
     });
-  }, [view, boardColumns, filtered, columns, boardNow]);
+  }, [view, boardColumns, filtered, columns, boardNow, expandedBoardCols]);
 
   /** Пошук/«лише мої» нічого не знайшли — порожній стан з однією дією. */
   const filteredEmpty = loadState === 'ready' && filtered.length === 0 && (!!query || mineOnly);
@@ -1001,6 +1078,7 @@ export default function ProjectTasksScreen() {
           <>
             {col.visible.map(task => (
               <TaskCompactCard
+                wsFields={wsFieldsFromMap(task, wsFieldsMap)}
                 hideProject
                 key={task.id}
                 task={task}
@@ -1024,8 +1102,11 @@ export default function ProjectTasksScreen() {
               />
             ))}
             {col.all.length > col.visible.length && (
-              <TouchableOpacity accessibilityRole="button" onPress={() => setView('list')} style={{ minHeight: 44, justifyContent: 'center' }}>
-                <Text style={{ color: c.text, fontFamily: fontFamily.semibold, textDecorationLine: 'underline' }}>{tr.projectBoardShowAll}</Text>
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => setExpandedBoardCols(prev => new Set(prev).add(col.key))}
+                style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={{ color: c.text, fontFamily: fontFamily.semibold, textDecorationLine: 'underline' }}>{tr.showAllCount.replace('{count}', String(col.all.length))}</Text>
               </TouchableOpacity>
             )}
             {/* Порожня колонка — простий текст-підказка (рішення власника,
@@ -1118,6 +1199,7 @@ export default function ProjectTasksScreen() {
                 {group.tasks.map(task => (
                   <View key={task.id} style={{ marginBottom: 6 }}>
                     <TaskCompactCard
+                      wsFields={wsFieldsFromMap(task, wsFieldsMap)}
                       hideProject
                       task={task}
                       statusColumn={boardColumnForTask(task, boardColumns, columns) ?? boardColumns[0]}
@@ -1165,7 +1247,7 @@ export default function ProjectTasksScreen() {
                 return (
                   <View key={task.id}>
                     <TouchableOpacity
-                      onPress={taskRights(task,teamRole,String(user?.id??'')).plan ? () => setEditingDates(editing ? null : {
+                      onPress={taskRights(task,teamRole,String(user?.id??''),wsRightsCtx(task)).plan ? () => setEditingDates(editing ? null : {
                         id: task.id,
                         // localDateKey (не `.slice(0, 10)` рядка ISO, який
                         // читає УТС-компоненти): для UTC+2/+3 (Україна)
@@ -1190,6 +1272,9 @@ export default function ProjectTasksScreen() {
                           placeholder={tr.dateInputFormatHint}
                           placeholderTextColor={t.text.muted}
                           accessibilityLabel={`${tr.cardStartDate}: ${task.title}`}
+                          // B3: дата початку WS-задачі дзеркала лише для читання.
+                          editable={!isWsMirrorTask(task, integrations)}
+                          accessibilityHint={isWsMirrorTask(task, integrations) ? tr.integrationsHub.wsStartLocked : undefined}
                           value={editingDates.start}
                           onChangeText={v => setEditingDates(prev => (prev ? { ...prev, start: v } : prev))}
                           style={[st.dateInput, { color: c.text, backgroundColor: t.surface.card }]}
@@ -1219,6 +1304,9 @@ export default function ProjectTasksScreen() {
   const detailOpen = !!selectedTask && (!panelMode || zoneState.panels.dynamic);
 
   return (
+    // Поле «Додати підзавдання» в картці доскролює прокрутку деталі над
+    // клавіатурою (NAT-IPAD-PROJ-07) — через цю функцію.
+    <SubtaskInputScrollContext.Provider value={scrollDetailToInput}>
     <ProjectScreenShell
       project={project}
       isDark={isDark}
@@ -1249,8 +1337,9 @@ export default function ProjectTasksScreen() {
           tabs={[
             { key: 'list', label: tr.projectViewList, icon: 'list.bullet' },
             { key: 'board', label: tr.projectViewBoard, icon: 'square.grid.2x2' },
+            ...(timelineOffered || view === 'timeline' ? [{ key: 'timeline' as const, label: tr.integrationsHub.wsViewTimeline, icon: 'chart.bar.xaxis' as const }] : []),
           ]}
-          value={view === 'board' ? 'board' : 'list'}
+          value={view === 'board' ? 'board' : view === 'timeline' ? 'timeline' : 'list'}
           onChange={key => setView(key)}
           accessibilityLabel={tr.projectTasksMenu}
           bleed={isWide ? 0 : 20}
@@ -1276,11 +1365,12 @@ export default function ProjectTasksScreen() {
               id: 'view', pinned: true, node: (
                 <Segmented
                   label={tr.projectTasksMenu}
-                  value={view === 'board' ? 'board' : 'list'}
+                  value={view === 'board' ? 'board' : view === 'timeline' ? 'timeline' : 'list'}
                   onChange={key => setView(key)}
                   options={[
                     { value: 'list' as const, label: tr.projectViewList, icon: 'list.bullet' as const },
                     { value: 'board' as const, label: tr.projectViewBoard, icon: 'square.grid.2x2' as const },
+                    ...(timelineOffered || view === 'timeline' ? [{ value: 'timeline' as const, label: tr.integrationsHub.wsViewTimeline, icon: 'chart.bar.xaxis' as const }] : []),
                   ]}
                 />
               ),
@@ -1359,7 +1449,10 @@ export default function ProjectTasksScreen() {
          * «Сьогодні» і Календар проєкту.
          */
         static: (
-          <TasksTodayPane
+          <TasksTodayPaneEditable
+            editable={canEdit}
+            clearable={false}
+            showUndo={showToast}
             today={today}
             locale={locale}
             meetings={todayPaneMeetings}
@@ -1407,6 +1500,7 @@ export default function ProjectTasksScreen() {
               pickableProjects={projectForBadge}
               projects={projectForBadge}
               projectLocked
+              localOnly={{ value: localOnlyChoice, onChange: setLocalOnlyChoice }}
               sprints={sprints}
               today={today}
               onSave={() => { void createTask(); }}
@@ -1420,7 +1514,9 @@ export default function ProjectTasksScreen() {
       </SheetModal>
 
       {toastElement}
+      {optionSheetElement}
     </ProjectScreenShell>
+    </SubtaskInputScrollContext.Provider>
   );
 }
 

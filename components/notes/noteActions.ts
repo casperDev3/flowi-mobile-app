@@ -81,6 +81,8 @@ export interface TaskFromNoteInput {
   deadline?: string;
   priorityLevel?: NoteDraftPriority;
   userId?: string | null;
+  /** worksection-2way §C4: «Лише в Flowi» у дзеркальному проєкті (лише `true` або нічого). */
+  localOnly?: true;
 }
 
 /** Нотатка → задача: задача в сховище, потім звʼязок на нотатці. */
@@ -94,7 +96,7 @@ export async function createTaskFromNote(note: Note, input: TaskFromNoteInput): 
     deadline: input.deadline,
     priorityLevel: input.priorityLevel,
   });
-  const task: NoteToTaskDraft = { ...draft, title: input.title.trim() || draft.title };
+  const task: NoteToTaskDraft & { localOnly?: true } = { ...draft, title: input.title.trim() || draft.title, ...(input.localOnly ? { localOnly: true as const } : {}) };
   await saveSyncedChanges('tasks', [], [task], { checked: true });
   const linked = await linkFresh(note, { taskId: task.id });
   return { task, note: linked };

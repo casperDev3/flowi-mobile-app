@@ -15,7 +15,7 @@
  * цьому файлі: мова — рантайм-вибір, і вписаний сюди текст зробив би вкладки
  * єдиним місцем застосунку, що не перекладається.
  */
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { IconSymbol, type IconSymbolName } from '@/components/ui/icon-symbol';
@@ -127,6 +127,18 @@ export interface HealthTabBarProps {
 export function HealthTabBar({ value, onChange, tr, c, preventionBadge = 0, layout }: HealthTabBarProps) {
   const lay = layout ?? { scroll: true, showIcons: true, tabWidth: 0 };
   const k = dsTokensFor(c);
+  // NAT-IPH-TH-12: вкладка, відкрита напряму (?tab=prevention), мусить бути
+  // видно — прокручуємо смугу до активної pill на монтуванні й на зміні.
+  const scrollRef = useRef<ScrollView>(null);
+  const tabX = useRef<Record<string, { x: number; w: number }>>({});
+  const viewW = useRef(0);
+  const scrollToActive = useCallback((animated: boolean) => {
+    const pos = tabX.current[value];
+    if (!pos || !scrollRef.current) return;
+    const target = Math.max(0, pos.x - Math.max(0, (viewW.current - pos.w) / 2));
+    scrollRef.current.scrollTo({ x: target, animated });
+  }, [value]);
+  useEffect(() => { scrollToActive(true); }, [scrollToActive]);
   const tabs = HEALTH_TAB_META.map(meta => {
     const active = meta.id === value;
     const badge = meta.id === 'prevention' ? preventionBadge : 0;
@@ -135,6 +147,11 @@ export function HealthTabBar({ value, onChange, tr, c, preventionBadge = 0, layo
       <TouchableOpacity
         key={meta.id}
         onPress={() => onChange(meta.id)}
+        onLayout={e => {
+          const { x, width } = e.nativeEvent.layout;
+          tabX.current[meta.id] = { x, w: width };
+          if (meta.id === value) scrollToActive(false);
+        }}
         activeOpacity={0.85}
         accessibilityRole="tab"
         accessibilityState={{ selected: active }}
@@ -171,7 +188,10 @@ export function HealthTabBar({ value, onChange, tr, c, preventionBadge = 0, layo
   }
   return (
     <ScrollView
+      ref={scrollRef}
       horizontal
+      onLayout={e => { viewW.current = e.nativeEvent.layout.width; }}
+      keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={s.row}
       accessibilityRole="tablist">

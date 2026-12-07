@@ -51,6 +51,12 @@ import { ScreenHeader } from '@/components/shared/ScreenHeader';
 import { useI18n } from '@/store/i18n';
 import type { MemberOut } from '@/store/project-team';
 import { loadData } from '@/store/storage';
+import { updateSynced } from '@/store/synced-storage';
+import { useTimerContext } from '@/store/timer-context';
+import { toggleTaskInList, undoToggleInList } from '@/utils/taskToggle';
+import { taskRights, wsReadOnlyFor } from '@/utils/teamwork';
+import { guardWsTasks, wsRightsContext } from '@/utils/wsTask';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { haptic } from '@/utils/haptics';
 import type { Sprint } from '@/utils/sprintUtils';
@@ -212,6 +218,57 @@ export default function TaskGroupScreen() {
     void copyTextToClipboard(text).then(ok => { if (ok) showToast(tr.taskCopied); });
   }, [projects, sprints, columns, tr, showToast]);
 
+  /**
+   * Чекбокс — та сама відмітка, що на екрані Завдань (utils/taskToggle.ts) і
+   * з тим самим «Скасувати» (ST-GROUP-06): раніше позначка тут виглядала
+   * натисканою, але нічого не робила. Права проєкту й перевірка результату —
+   * як у списку: задача з перевіркою закривається в картці («Команда»).
+   */
+  const { stopTimerForTask } = useTimerContext();
+  const wsIntegrations = useProjectIntegrations();
+  const toggleTask = useCallback(async (task: Task) => {
+    if (task.projectId) {
+      // D3: WS-задача дзеркала, а людину не зіставлено з WS — лише перегляд.
+      const wsCtx = wsRightsContext(task, wsIntegrations);
+      if (wsReadOnlyFor(task, String(user?.id ?? ''), wsCtx)) { showToast(tr.integrationsHub.wsReadOnlyUnmapped); return; }
+      if (!taskRights(task, projectRoles[task.projectId] ?? 'owner', String(user?.id ?? ''), wsCtx).execute) return;
+      if (task.status !== 'done' && (task.reviewRequired || task.resultRequirements?.length)) {
+        openProjectTask(task, 'team');
+        return;
+      }
+    }
+    let result: ReturnType<typeof toggleTaskInList<Task>> | null = null;
+    try {
+      const updated = await updateSynced<Task>('tasks', fresh => {
+        result = toggleTaskInList(fresh, task.id, storedColumns);
+        // Чекліст WS-задачі лише для читання: «готово» не закриває його локально.
+        return guardWsTasks(fresh, result.tasks, wsIntegrations);
+      });
+      setTasks(updated);
+    } catch (e) {
+      if (__DEV__) console.warn('[task-group] відмітка не вдалася:', e);
+      showToast(tr.dayActErrSave);
+      return;
+    }
+    const done = result as ReturnType<typeof toggleTaskInList<Task>> | null;
+    if (!done?.prev) return;
+    haptic.light();
+    if (!done.becameDone) return;
+    // Зупинка таймера — ПІСЛЯ нашого запису: стор дописує сесію тим самим
+    // read-modify-write (як на «Сьогодні» і в проєкті).
+    await stopTimerForTask(task.id);
+    void reload();
+    const snapshot = done.prev;
+    showToast(tr.taskMarkedDone, () => {
+      void updateSynced<Task>('tasks', fresh => undoToggleInList(fresh, snapshot))
+        .then(setTasks)
+        .catch(e => {
+          if (__DEV__) console.warn('[task-group] скасування відмітки не вдалося:', e);
+          showToast(tr.dayActErrSave);
+        });
+    });
+  }, [projectRoles, user?.id, openProjectTask, storedColumns, showToast, tr.dayActErrSave, tr.taskMarkedDone, tr.integrationsHub.wsReadOnlyUnmapped, stopTimerForTask, reload, wsIntegrations]);
+
   /** Масовий вибір: довгий тап по рядку, далі тапи додають/знімають. */
   const [bulkIds, setBulkIds] = useState<ReadonlySet<string>>(() => new Set());
   const selectionMode = bulkIds.size > 0;
@@ -248,6 +305,7 @@ export default function TaskGroupScreen() {
         task={item}
         statusColumn={taskStatusColumn(item, columns)}
         onPress={pressTask}
+        onToggle={selectionMode ? undefined : toggleTask}
         onLongPress={toggleBulk}
         selected={bulkIds.has(item.id)}
         selectionMode={selectionMode}
@@ -261,7 +319,7 @@ export default function TaskGroupScreen() {
         assigneeLabel={assigneeLabelFor(item)}
       />
     );
-  }, [columns, pressTask, toggleBulk, bulkIds, selectionMode, c, isDark, projects, sprints, tr.overdueSection, tr.priorityA11y, tr.subtasks, assigneeLabelFor]);
+  }, [columns, pressTask, toggleTask, toggleBulk, bulkIds, selectionMode, c, isDark, projects, sprints, tr.overdueSection, tr.priorityA11y, tr.subtasks, assigneeLabelFor]);
 
   return (
     <View style={{ flex: 1 }}>

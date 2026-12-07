@@ -222,6 +222,8 @@ export function BudgetPanel({ embedded }: { embedded?: BudgetEmbed } = {}) {
   const readingWidth = useContentWidth();
   const onHeaderScroll = useScrollHeaderScroll();
   const { isWide, isExpanded } = useResponsive();
+  /** Іконок у ряду пікера нової категорії (на планшеті аркуш ширший). */
+  const iconsPerRow = isWide ? 10 : 7;
   // Ландшафт планшета: підсумок ліворуч, рядки категорій праворуч — у
   // ширшій колонці (Layout.wideMaxWidth). Портрет і телефон — одна колонка
   // для читання, як і було.
@@ -918,7 +920,11 @@ export function BudgetPanel({ embedded }: { embedded?: BudgetEmbed } = {}) {
                   value={editLimit}
                   onChangeText={setEditLimit}
                   keyboardType="decimal-pad"
-                  returnKeyType="done"
+                  // NAT-IPAD-FIN-18: decimal-pad + returnKeyType змушує RN
+                  // малювати панель «Done» над клавіатурою. На iPhone вона
+                  // потрібна (у цифрової клавіатури немає «сховати»), на iPad —
+                  // ні: там вона тягнулась на всю ширину екрана.
+                  returnKeyType={Platform.OS === 'ios' && Platform.isPad ? undefined : 'done'}
                   onSubmitEditing={saveEdit}
                   style={[st.input, { backgroundColor: c.input, color: c.text }]}
                 />
@@ -975,9 +981,20 @@ export function BudgetPanel({ embedded }: { embedded?: BudgetEmbed } = {}) {
                 <OverlayMaterial isDark={isDark} radius={24} />
 
                 <ScrollView keyboardShouldPersistTaps="handled">
-                  {/* Handle */}
-                  <View style={{ alignItems: 'center', marginBottom: 16 }}>
+                  {/* Handle + ✕ (NAT-IPH-FIN-03: аркуш не мав жодного «закрити»,
+                      окрім тапу повз нього). */}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                    <View style={{ flex: 1 }} />
                     <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: c.muted }} />
+                    <View style={{ flex: 1, alignItems: 'flex-end' }}>
+                      <TouchableOpacity
+                        onPress={() => setShowAddModal(false)}
+                        accessibilityRole="button"
+                        accessibilityLabel={tr.close}
+                        style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+                        <IconSymbol name="xmark" size={18} color={c.sub} />
+                      </TouchableOpacity>
+                    </View>
                   </View>
 
                   <Text style={{ fontSize: 18, fontFamily: fontFamily.semibold, color: c.text, marginBottom: 20 }}>
@@ -1015,7 +1032,7 @@ export function BudgetPanel({ embedded }: { embedded?: BudgetEmbed } = {}) {
                   <Text style={{ fontSize: 13, color: c.sub, marginTop: 14, marginBottom: 8, fontFamily: fontFamily.medium }}>{tr.budgetIcon}</Text>
                   {/* На планшеті аркуш ширший, тож іконки не роздуваються до
                       розміру кнопки — у ряд їх стає більше. */}
-                  {chunk(ICON_OPTIONS, isWide ? 10 : 7).map((row, ri) => (
+                  {chunk(ICON_OPTIONS, iconsPerRow).map((row, ri) => (
                     <View key={ri} style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                       {row.map(icon => (
                         <TouchableOpacity key={icon} onPress={() => setNewCatIcon(icon)}
@@ -1026,6 +1043,13 @@ export function BudgetPanel({ embedded }: { embedded?: BudgetEmbed } = {}) {
                           <IconSymbol name={icon} size={18} color={newCatIcon === icon ? c.onAction : c.sub} />
                         </TouchableOpacity>
                       ))}
+                      {/* NAT-IPH-FIN-03: неповний останній ряд добиваємо
+                          порожніми комірками — інакше flex:1 + aspectRatio
+                          роздували одиноку іконку на всю ширину аркуша, і
+                          кнопка «Додати» їхала за екран. */}
+                      {Array.from({ length: iconsPerRow - row.length }, (_, k) => (
+                        <View key={`pad-${k}`} style={{ flex: 1 }} />
+                      ))}
                     </View>
                   ))}
 
@@ -1034,6 +1058,12 @@ export function BudgetPanel({ embedded }: { embedded?: BudgetEmbed } = {}) {
                     <Text style={{ ...dsType.label, fontSize: 15, color: newCatName.trim() ? c.onAction : c.t.state.disabledText }}>
                       {tr.budgetAddCategory}
                     </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setShowAddModal(false)}
+                    accessibilityRole="button"
+                    style={[st.btn, { backgroundColor: c.dim, marginTop: 8 }]}>
+                    <Text style={{ ...dsType.label, fontSize: 15, color: c.text }}>{tr.cancel}</Text>
                   </TouchableOpacity>
                 </ScrollView>
               </View>

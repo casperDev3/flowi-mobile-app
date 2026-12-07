@@ -30,6 +30,8 @@ import { Atlas } from '@/constants/atlas';
 import { fontFamily, shadow } from '@/constants/theme';
 import { useI18n } from '@/store/i18n';
 import { saveSyncedChanges } from '@/store/synced-storage';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { localOnlyCreateFields, wsCreateHint } from '@/utils/wsTask';
 import {
   formatTagsInput,
   isNoteArchived,
@@ -171,6 +173,9 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     onClose, onSaved, onDeleted, onConvert, onMove, session, embedded = false,
   } = props;
   const { tr } = useI18n();
+  // C4: рядок → задача в дзеркальному WS-проєкті — без форми, тож типово (у WS)
+  // з підказкою; незіставленому — «Лише в Flowi» примусово.
+  const wsIntegrations = useProjectIntegrations();
   const ownSaved = useRef<Note | null>(isNew ? null : (live ?? note));
   const ownDraft = useRef({ title: note.title, body: note.body, tags: formatTagsInput(note.tags) });
   const saved = session?.saved ?? ownSaved;
@@ -396,8 +401,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     if (!draftTask) return;
     try {
       const owned = draftTask.projectId && userId ? { ...draftTask, createdBy: userId } : draftTask;
-      await saveSyncedChanges('tasks', [], [owned], { checked: true });
-      Alert.alert(tr.notesTaskCreated, draftTask.title);
+      const wsFields = localOnlyCreateFields(draftTask.projectId, wsIntegrations, userId, false);
+      await saveSyncedChanges('tasks', [], [{ ...owned, ...wsFields }], { checked: true });
+      const hint = wsCreateHint(draftTask.projectId, wsIntegrations, userId);
+      Alert.alert(tr.notesTaskCreated, hint
+        ? `${draftTask.title}\n${hint === 'ws' ? tr.integrationsHub.wsCreateToWs : tr.integrationsHub.wsCreateLocalForced}`
+        : draftTask.title);
     } catch {
       Alert.alert(tr.error, tr.notesTaskCreateError);
     }
@@ -500,7 +509,8 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
         )}
 
         {tags.length > 0 && !details && (
-          <Text testID="notes-tag-line" style={{ color: c.accentText, fontSize: 13, paddingBottom: 6 }}>{tags.map(tag => `#${tag}`).join('  ')}</Text>
+          // Той самий відступ, що в заголовка (16), — рядок тегів не «зʼїжджає» вліво (NAT-IPH-NOTES-03).
+          <Text testID="notes-tag-line" style={{ color: c.accentText, fontSize: 13, paddingHorizontal: 16, paddingBottom: 6 }}>{tags.map(tag => `#${tag}`).join('  ')}</Text>
         )}
 
         {canEdit && (
@@ -553,6 +563,10 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
               onCreateTask={canEdit && saved.current ? line => { void createTaskFromLine(line); } : undefined}
               onTapLine={canEdit ? startBodyEdit : undefined}
               editLabel={tr.edit} />
+            {/* «+» біля рядка без підпису виглядав випадковим — пояснюємо його (NAT-IPH-NOTES-03). */}
+            {canEdit && saved.current && body.trim().length > 0 ? (
+              <Text testID="notes-line-task-hint" style={[s.hint, { color: c.sub, marginTop: 8 }]}>{tr.uxNotesLineTaskHint}</Text>
+            ) : null}
           </View>
         )}
 

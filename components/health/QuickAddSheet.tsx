@@ -11,7 +11,8 @@ import {
 import { getHealthDSColors } from '@/components/health/palette';
 import { fontFamily } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
-import { EntryType } from '@/utils/healthUtils';
+import { EntryType, HealthEntry } from '@/utils/healthUtils';
+import { isSameDay } from '@/utils/dateUtils';
 import { useSheetSurface } from '@/hooks/use-content-width';
 import { useGlassStyles } from '@/components/finance/finPalette';
 import { OverlayMaterial } from '@/components/ds';
@@ -29,12 +30,24 @@ const FIELDS: Field[] = [
   { type: 'sleep',    labelKey: 'sleep',    unit: 'год', color: ACCENT_SLEEP,  icon: 'moon.fill', mul: 60 },
 ];
 
-export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr }: {
+/** Дата запису: сьогодні/вчора в поточний час (новий запис) або той самий час доби (правка). */
+function shiftToDay(base: Date, offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - offsetDays);
+  d.setHours(base.getHours(), base.getMinutes(), base.getSeconds(), base.getMilliseconds());
+  return d.toISOString();
+}
+
+export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr, editEntry, onUpdate }: {
   visible: boolean;
   onClose: () => void;
-  onSubmit: (records: QuickRecord[]) => void;
+  /** ST-HLTH-ENTRY-01: `date` (ISO) — коли обрано «Вчора». */
+  onSubmit: (records: QuickRecord[], date?: string) => void;
   isDark: boolean;
   tr: any;
+  /** Правка наявного запису: аркуш показує лише його поле, вже заповнене. */
+  editEntry?: HealthEntry | null;
+  onUpdate?: (id: string, value: number, date: string) => void;
 }) {
   const c = getHealthDSColors(isDark);
   const gs = useGlassStyles();
@@ -42,21 +55,41 @@ export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr }: {
   const sheetSurface = useSheetSurface();
   const wm = useWideModal();
   const [vals, setVals] = useState<Record<string, string>>({});
-  const canSave = FIELDS.some(field => {
+  // 0 — сьогодні, 1 — вчора, null — лишити дату запису як є (правка давнього запису).
+  const [dayOffset, setDayOffset] = useState<0 | 1 | null>(0);
+  const editField = editEntry ? FIELDS.find(f => f.type === editEntry.type) : undefined;
+  const fields = editField ? [editField] : FIELDS;
+  const canSave = fields.some(field => {
     const value = parseFloat((vals[field.type] ?? '').replace(',', '.'));
     return Number.isFinite(value) && value > 0;
   });
 
-  useEffect(() => { if (visible) setVals({}); }, [visible]);
+  useEffect(() => {
+    if (!visible) return;
+    if (editEntry && editField) {
+      const d = new Date(editEntry.date);
+      const y = new Date(); y.setDate(y.getDate() - 1);
+      setDayOffset(isSameDay(d, new Date()) ? 0 : isSameDay(d, y) ? 1 : null);
+      setVals({ [editField.type]: String(+(editEntry.value / (editField.mul ?? 1)).toFixed(2)) });
+    } else {
+      setDayOffset(0);
+      setVals({});
+    }
+  }, [visible, editEntry, editField]);
 
   const save = () => {
     const records: QuickRecord[] = [];
-    FIELDS.forEach(f => {
+    fields.forEach(f => {
       const v = parseFloat((vals[f.type] ?? '').replace(',', '.'));
       if (!isNaN(v) && v > 0) records.push({ type: f.type, value: Math.round(v * (f.mul ?? 1)) });
     });
     if (!records.length) return;
-    onSubmit(records);
+    if (editEntry && onUpdate) {
+      const date = dayOffset === null ? editEntry.date : shiftToDay(new Date(editEntry.date), dayOffset);
+      onUpdate(editEntry.id, records[0].value, date);
+    } else {
+      onSubmit(records, dayOffset ? shiftToDay(new Date(), dayOffset) : undefined);
+    }
     onClose();
   };
 
@@ -83,10 +116,25 @@ export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr }: {
                   </TouchableOpacity>
                 </View>
               </View>
-              <Text style={[s.title, { color: c.text }]}>{tr.bodyEntryTitle}</Text>
+              <Text style={[s.title, { color: c.text }]}>{editEntry ? tr.edit : tr.bodyEntryTitle}</Text>
+              {/* ST-HLTH-ENTRY-01: запис заднім числом — «Сьогодні / Вчора». */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 6 }} accessibilityRole="radiogroup">
+                {([0, 1] as const).map(off => {
+                  const on = dayOffset === off;
+                  return (
+                    <TouchableOpacity key={off} onPress={() => setDayOffset(off)}
+                      accessibilityRole="radio" accessibilityState={{ selected: on }}
+                      style={[s.dayChip, { backgroundColor: on ? k.action.primary : c.dim }]}>
+                      <Text style={{ color: on ? k.text.onAction : c.text, fontSize: 13, fontFamily: fontFamily.semibold }}>
+                        {off === 0 ? tr.today : tr.yesterday}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
 
               <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ maxHeight: 380 }}>
-                {FIELDS.map(f => (
+                {fields.map(f => (
                   <View key={f.type} style={[s.row, { borderColor: c.border }]}>
                     <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: f.color + '20', alignItems: 'center', justifyContent: 'center' }}>
                       <IconSymbol name={f.icon as any} size={16} color={f.color} />
@@ -137,5 +185,6 @@ const s = StyleSheet.create({
   handle:    { width: 36, height: 4, borderRadius: 2 },
   title:     { fontSize: 20, fontFamily: fontFamily.semibold, marginBottom: 10 },
   row:       { flexDirection: 'row', alignItems: 'center', borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 10 },
+  dayChip:   { minHeight: 44, paddingHorizontal: 18, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   btn:          { minHeight: 48, paddingVertical: 14, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
 });

@@ -25,6 +25,8 @@ import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-rou
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
+  Keyboard,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -56,6 +58,9 @@ import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/Scr
 import { AppHeader } from '@/components/shared/AppHeader';
 import { PickerField, type PickerOption } from '@/components/shared/PickerField';
 import { SheetModal } from '@/components/shared/SheetModal';
+import { useUndoToast } from '@/components/shared/UndoToast';
+import { haptic } from '@/utils/haptics';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconSymbol, type IconSymbolName } from '@/components/ui/icon-symbol';
 import { finPalette } from '@/components/finance/finPalette';
 import { fontFamily, radius, shadow, space, touchTarget, type as dsType } from '@/constants/theme';
@@ -265,6 +270,16 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
   const [form, setForm] = useState<FormState | null>(null);
   const [formError, setFormError] = useState<SubscriptionDraftError | 'save' | null>(null);
   const [busy, setBusy] = useState(false);
+  /** ST-FIN-16: «Оплачено» — підтвердження з «Скасувати». */
+  const { show: showUndo, element: undoElement } = useUndoToast(!!embedded);
+  const insets = useSafeAreaInsets();
+  /**
+   * SUB-PAY-LABELS. Поле суми в аркуші оплати фокусується саме, і
+   * KeyboardAvoidingView SheetModal-а піднімав аркуш висотою 88% екрана
+   * над клавіатурою — верх із назвою підписки опинявся під статус-баром.
+   * Висоту рахуємо від того, що лишилось над клавіатурою.
+   */
+  const [payKeyboard, setPayKeyboard] = useState(0);
   const [projectFilter, setProjectFilter] = useState<string>(ALL);
   const [showArchive, setShowArchive] = useState(false);
   const detailScrollRef = useRef<ScrollView | null>(null);
@@ -522,6 +537,57 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
   // ─── «Оплачено» ────────────────────────────────────────────────────────────
 
   const paySub = useMemo(() => (payFor ? subs.find(s => s.id === payFor.id) ?? null : null), [payFor, subs]);
+  const payOpen = !!paySub;
+  useEffect(() => {
+    if (!payOpen) { setPayKeyboard(0); return; }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const shown = Keyboard.addListener(showEvent, e => setPayKeyboard(e?.endCoordinates?.height ?? 0));
+    const hidden = Keyboard.addListener(hideEvent, () => setPayKeyboard(0));
+    return () => { shown.remove(); hidden.remove(); };
+  }, [payOpen]);
+  // 72 — рядок «ручка + ✕» SheetModal-а над карткою і нижній відступ обгортки.
+  const payMaxHeight = Math.max(260, Math.min(height * 0.88, height - payKeyboard - insets.top - 72));
+
+  /**
+   * ST-FIN-16. Скасувати «Оплачено»: повернути цикл (дату, ціну, рахунок,
+   * без доданого запису історії) і прибрати створену витрату. Сирий запис
+   * правимо напряму — mergeSubscriptionWrite історію лише доповнює. Якщо цикл
+   * уже зсунули вдруге (інший пристрій, ще одна оплата) — підписку не чіпаємо.
+   */
+  const undoPay = useCallback(async (subId: string, before: Subscription, after: Subscription, txId: string | null) => {
+    const afterHistory = after.history ?? [];
+    const added = afterHistory.length > (before.history ?? []).length ? afterHistory[afterHistory.length - 1] : null;
+    try {
+      await mutateSubscriptions(raw => {
+        let changed = false;
+        const next = raw.map(item => {
+          if (!item || item.id !== subId) return item;
+          const cur = normalizeSubscription(item);
+          if (!cur || cur.nextPaymentDate !== after.nextPaymentDate) return item;
+          const rawHistory = Array.isArray(item.history) ? (item.history as unknown[]) : [];
+          const out: RawItem = {
+            ...item,
+            nextPaymentDate: before.nextPaymentDate,
+            amount: before.amount,
+            history: added
+              ? rawHistory.filter(h => {
+                const entry = h as { renewedAt?: unknown; date?: unknown } | null;
+                return !(entry && entry.renewedAt === added.renewedAt && entry.date === added.date);
+              })
+              : rawHistory,
+          };
+          if (before.accountId) out.accountId = before.accountId; else delete out.accountId;
+          changed = true;
+          return out;
+        });
+        return changed ? next : raw;
+      });
+      if (txId) await updateSynced<Transaction>('transactions', existing => existing.filter(t => t.id !== txId));
+    } catch (e) {
+      reportError(e);
+    }
+  }, [mutateSubscriptions, reportError]);
 
   /**
    * З якого рахунку списати — те, що обрано в діалозі (попередній вибір —
@@ -617,6 +683,7 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
     const txId = Date.now().toString() + Math.random().toString(36).slice(2);
     let stale = false;
     let created: Transaction | null = null;
+    const snap: { before?: Subscription; after?: Subscription } = {};
     setBusy(true);
     try {
       await updateOne(paySub.id, sub => {
@@ -634,6 +701,8 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
           now: new Date(),
         });
         created = result.transaction;
+        snap.before = sub;
+        snap.after = result.subscription;
         return result.subscription;
       });
       setPayFor(null);
@@ -645,6 +714,13 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
           // поставив би їм тумбстоуни.
           const tx = created as Transaction;
           await updateSynced<Transaction>('transactions', existing => [tx, ...existing]);
+          const { before, after } = snap;
+          if (before && after) {
+            haptic.success();
+            showUndo(tr.uxFinSubPaidToast.replace('{name}', before.name), () => {
+              void undoPay(before.id, before, after, tx.id);
+            });
+          }
         } catch (e) {
           if (__DEV__) console.warn('[subscriptions] витрату не створено:', e);
           Alert.alert(tr.payTxFailed);
@@ -655,7 +731,7 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
     } finally {
       setBusy(false);
     }
-  }, [paySub, payFor, busy, payAmountText, payChargedText, payAccount, accountDecimals, fallbackCategory, updateOne, reportError, tr]);
+  }, [paySub, payFor, busy, payAmountText, payChargedText, payAccount, accountDecimals, fallbackCategory, updateOne, reportError, tr, showUndo, undoPay]);
 
   /*
    * Архів / відновлення / видалення — за id: ті самі дії кличе і деталь
@@ -1087,7 +1163,7 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
 
       {/* «Оплачено»: підтвердження суми перед створенням витрати */}
       <SheetModal visible={!!paySub} onClose={closePay}>
-        <View style={[st.sheet, { ...c.gl.strong, backgroundColor: glassOf(dsTheme(isDark)).sheet, maxHeight: height * 0.88 }, shadow[isDark ? 'dark' : 'light'].popover]}>
+        <View style={[st.sheet, { ...c.gl.strong, backgroundColor: glassOf(dsTheme(isDark)).sheet, maxHeight: payMaxHeight }, shadow[isDark ? 'dark' : 'light'].popover]}>
           <OverlayMaterial isDark={isDark} radius={24} />
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <View style={st.handleRow}>
@@ -1222,6 +1298,8 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
         </View>
       </SheetModal>
 
+      {undoElement}
+
       <SubscriptionForm
         visible={!!form}
         editing={!!form?.editingId}
@@ -1271,10 +1349,12 @@ function NextPaymentBody({ sub, today, currencies, locale, tr, onPay }: {
       <TouchableOpacity
         onPress={() => onPay(sub.id)}
         accessibilityRole="button"
-        accessibilityLabel={`${tr.subPayNow}: ${sub.name}`}
+        accessibilityLabel={`${tr.uxFinSubRenewShort}: ${sub.name}`}
         style={[st.payPill, { backgroundColor: bc.actionBg }]}>
+        {/* Кнопка відкриває «Лише продовжити» (без операції) — підпис це й
+            каже, а не «Оплатити» (SUB-PAY-LABELS). */}
         <IconSymbol name="checkmark" size={14} color={bc.actionText} />
-        <Text style={{ color: bc.actionText, fontSize: 14, fontFamily: fontFamily.semibold }}>{tr.subPayNow}</Text>
+        <Text style={{ color: bc.actionText, fontSize: 14, fontFamily: fontFamily.semibold }}>{tr.uxFinSubRenewShort}</Text>
       </TouchableOpacity>
     </View>
   );

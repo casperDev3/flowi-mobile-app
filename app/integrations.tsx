@@ -1,2 +1,2 @@
-import { IntegrationsScreen } from '@/components/integrations/IntegrationsScreen';
-export default function Screen() { return <IntegrationsScreen/>; }
+import { IntegrationsHub } from '@/components/integrations/IntegrationsHub';
+export default function Screen() { return <IntegrationsHub/>; }

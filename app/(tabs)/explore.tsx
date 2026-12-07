@@ -5,8 +5,10 @@ import { sanitizeClientId } from '@/utils/clients';
 import { OverlayMaterial } from '@/components/ds/OverlayMaterial';
 import { OverlayScrim } from '@/components/ds/OverlaySurface';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Alert,
@@ -155,6 +157,21 @@ function cleanAmountInput(raw: string): string {
  */
 const REFRESH_KEYS = ['transactions', 'accounts'] as const;
 
+/** Синтетичний рядок «+ Нова категорія» в кінці пікера (NAT-IPAD-FIN-07). */
+const CREATE_CATEGORY_OPTION = '__create_category__';
+/**
+ * ST-FIN-02. decimal-pad на iPhone не має клавіші «сховати». RN сам додає
+ * панель «Готово» над такою клавіатурою, коли полю задано returnKeyType
+ * (той самий механізм, що в полі ліміту бюджету). На iPad у клавіатури своя
+ * клавіша сховати, а панель лише висіла б на весь екран (NAT-IPAD-FIN-18).
+ */
+const SHOW_AMOUNT_DONE_BAR = Platform.OS === 'ios' && !Platform.isPad;
+
+/** 'YYYY-MM-DD' локального дня. */
+function localDayKey(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function chunk<T>(arr: T[], n: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
@@ -262,8 +279,13 @@ export default function FinanceScreen() {
   }).dynamicMode === 'panel';
   /** Масовий вибір операцій (довгий дотик по рядку). */
   const [bulkIds, setBulkIds] = useState<ReadonlySet<string>>(() => new Set());
-  const selectionMode = bulkIds.size > 0;
-  const clearBulk = useCallback(() => setBulkIds(new Set()), []);
+  /**
+   * ST-FIN-18. Режим вибору, увімкнений з меню «Вибрати операції» (а не лише
+   * довгим дотиком): тримається й тоді, коли ще нічого не вибрано.
+   */
+  const [bulkMode, setBulkMode] = useState(false);
+  const selectionMode = bulkIds.size > 0 || bulkMode;
+  const clearBulk = useCallback(() => { setBulkIds(new Set()); setBulkMode(false); }, []);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [txType, setTxType] = useState<FormType>('expense');
   const [amount, setAmount] = useState('');
@@ -298,6 +320,42 @@ export default function FinanceScreen() {
    * створено. Саме втрату введеної суми й категорії описує NAT-02.
    */
   const txDraftPausedRef = useRef(false);
+  /**
+   * FIN-DRAFT-DISCARD. Нову операцію закрили свайпом / тапом повз аркуш /
+   * ✕ з уже введеними даними — чернетку НЕ стираємо, наступний «+» її
+   * повертає (з плашкою «Чернетку відновлено · Очистити»).
+   */
+  const draftKeptRef = useRef(false);
+  const [draftRestored, setDraftRestored] = useState(false);
+  /** Знімок полів правки на момент відкриття — щоб знати, чи щось змінили. */
+  const editInitialRef = useRef('');
+  /** Інлайн-створення категорії з рядка «+ Нова категорія» пікера. */
+  const [inlineCatOpen, setInlineCatOpen] = useState(false);
+  const [inlineCatName, setInlineCatName] = useState('');
+  const amountRef = useRef<TextInput>(null);
+  const toAmountRef = useRef<TextInput>(null);
+  const noteRef = useRef<TextInput>(null);
+  /**
+   * NAT-IPAD-FIN-08. Пікер — окремий Modal; якщо в цей момент у фокусі
+   * сума, iOS після закриття пікера повертає їй фокус і знову піднімає
+   * клавіатуру. Знімаємо фокус до відкриття пікера.
+   */
+  const blurFormInputs = useCallback(() => {
+    for (const ref of [amountRef, toAmountRef, noteRef]) {
+      if (ref.current?.isFocused()) ref.current.blur();
+    }
+  }, []);
+  /** Висота клавіатури, поки відкрита форма операції (див. addSheetMaxHeight). */
+  const [formKeyboard, setFormKeyboard] = useState(0);
+  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    if (!showAdd) { setFormKeyboard(0); return; }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillChangeFrame' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const shown = Keyboard.addListener(showEvent, e => setFormKeyboard(e?.endCoordinates?.height ?? 0));
+    const hidden = Keyboard.addListener(hideEvent, () => setFormKeyboard(0));
+    return () => { shown.remove(); hidden.remove(); };
+  }, [showAdd]);
   const [compact, setCompact] = useState(false);
 
   const [showCal, setShowCal] = useState(false);
@@ -518,6 +576,10 @@ export default function FinanceScreen() {
 
   // Undo-тост (таб — над таб-баром)
   const { show: showUndo, element: undoElement } = useUndoToast(true);
+  // Тости ВСЕРЕДИНІ модалок категорій і рахунків: екранний тост лишився б
+  // під RN Modal і «Скасувати» не було б видно (ST-FIN-10, ACCOUNT-ARCHIVE).
+  const { show: showCatUndo, element: catUndoElement } = useUndoToast(false);
+  const { show: showAccUndo, element: accUndoElement } = useUndoToast(false);
 
   // Load categories. У сховищі — пласкі рядки {id, type, name, icon}, екран
   // працює зі звичною мапою за типом; конвертуємо на межі.
@@ -703,9 +765,23 @@ export default function FinanceScreen() {
 
   // Стрічка — за ПЕРІОДОМ і РАКУРСОМ спільного фільтра (§3.2): ракурс звужує
   // оборот, але не баланси рахунків.
+  /**
+   * ST-FIN-03. Валюта фільтра розділу. Типове значення фільтра — основна
+   * валюта, і чип тоді неактивний: стрічка показує ВСІ операції. Звужуємо,
+   * лише коли людина явно обрала іншу валюту — інакше доларові операції
+   * мовчки зникали б зі стрічки без жодного активного фільтра.
+   */
+  const currencyFilter = finFilter.filter.currency !== primaryCurrency ? finFilter.filter.currency : null;
+  /** Операція в цій валюті: за рахунком; переказ — якщо будь-який бік у ній. */
+  const matchesCurrency = useCallback(
+    (t: Transaction, code: string) => resolveTxCurrency(t, accounts) === code
+      || (t.type === 'transfer' && accountById(accounts, t.toAccountId)?.currency === code),
+    [accounts],
+  );
   const monthTxs = useMemo(
-    () => txs.filter(t => inRange(t.date, period) && matchesMoneyScope(t, scope)),
-    [txs, period, scope],
+    () => txs.filter(t => inRange(t.date, period) && matchesMoneyScope(t, scope)
+      && (!currencyFilter || matchesCurrency(t, currencyFilter))),
+    [txs, period, scope, currencyFilter, matchesCurrency],
   );
   const monthHasTransfers = useMemo(() => monthTxs.some(t => t.type === 'transfer'), [monthTxs]);
 
@@ -718,20 +794,30 @@ export default function FinanceScreen() {
     },
     [txs, accountFilter, touchesAccount, scope],
   );
+  /** Лишає в мапі «валюта → підсумки» лише валюту фільтра (ST-FIN-03). */
+  const onlyFilterCurrency = useCallback(<T,>(map: Record<string, T>): Record<string, T> => {
+    if (!currencyFilter) return map;
+    return map[currencyFilter] !== undefined ? { [currencyFilter]: map[currencyFilter] } : {};
+  }, [currencyFilter]);
   const totalsByCurrency = useMemo(
     // Валюта — за РАХУНКОМ (resolveTxCurrency), як і на плитці «Сьогодні».
-    () => calcPeriodTotalsByCurrency(totalsSource, period, t => resolveTxCurrency(t, accounts)),
-    [totalsSource, period, accounts],
+    () => onlyFilterCurrency(calcPeriodTotalsByCurrency(totalsSource, period, t => resolveTxCurrency(t, accounts))),
+    [totalsSource, period, accounts, onlyFilterCurrency],
   );
 
   /** Оборот періоду для вкладки «Рахунки» — без фільтра стрічки по рахунку. */
   const flowTotalsByCurrency = useMemo(
-    () => calcPeriodTotalsByCurrency(
+    () => onlyFilterCurrency(calcPeriodTotalsByCurrency(
       scope === 'all' ? txs : txs.filter(t => matchesMoneyScope(t, scope)),
       period,
       t => resolveTxCurrency(t, accounts),
-    ),
-    [txs, scope, period, accounts],
+    )),
+    [txs, scope, period, accounts, onlyFilterCurrency],
+  );
+  /** Вкладка «Рахунки» під фільтром валюти — лише рахунки цієї валюти. */
+  const tabAccounts = useMemo(
+    () => (currencyFilter ? accounts.filter(a => (a.currency || 'UAH') === currencyFilter) : accounts),
+    [accounts, currencyFilter],
   );
 
   const filtered = useMemo(() => monthTxs.filter(t => {
@@ -831,6 +917,15 @@ export default function FinanceScreen() {
   }, [accounts, showAdd, editingId]);
 
   const openAdd = useCallback((mode: FormType = 'expense') => {
+    // FIN-DRAFT-DISCARD: недописана нова операція чекає на наступний «+».
+    if (draftKeptRef.current) {
+      draftKeptRef.current = false;
+      setDraftRestored(true);
+      setShowAdd(true);
+      return;
+    }
+    setDraftRestored(false);
+    setInlineCatOpen(false); setInlineCatName('');
     setEditingId(null);
     setTxType(mode);
     setAmount(''); setCategory(''); setNote(''); setToAmount('');
@@ -871,17 +966,28 @@ export default function FinanceScreen() {
 
   const startEdit = (tx: Transaction) => {
     const openForm = () => {
+      // Правка поверх відкладеної чернетки нової операції: поля форми одні,
+      // тож чернетка поступається явній дії.
+      draftKeptRef.current = false;
+      setDraftRestored(false);
+      setInlineCatOpen(false); setInlineCatName('');
+      const accId = tx.accountId || accountIdForLegacyTx(accounts, tx, lastAccountRef.current);
+      editInitialRef.current = JSON.stringify([
+        tx.type, String(tx.amount), tx.category, tx.note ?? '',
+        typeof tx.toAmount === 'number' ? String(tx.toAmount) : '',
+        sanitizeClientId(tx.clientId) ?? null, txDayKey(tx.date), accId ?? null, tx.toAccountId ?? null,
+      ]);
       setEditingId(tx.id);
       setTxType(tx.type);
       setAmount(String(tx.amount));
       setCategory(tx.category);
-      setNote(tx.note);
+      setNote(tx.note ?? '');
       setTxClientId(sanitizeClientId(tx.clientId) ?? null);
       // Операція без рахунку (дані до міграції або запис із клієнта, де рахунків
       // немає) отримує рахунок ТІЄЇ Ж валюти — або нічого. Типовий гаманець
       // підставляти не можна: saveTx пише валюту рахунку, і правка примітки
       // мовчки перетворила б витрату $100 на ₴100.
-      setFormAccountId(tx.accountId || accountIdForLegacyTx(accounts, tx, lastAccountRef.current));
+      setFormAccountId(accId);
       setFormToAccountId(tx.toAccountId ?? null);
       setToAmount(typeof tx.toAmount === 'number' ? String(tx.toAmount) : '');
       setTxDateKey(txDayKey(tx.date));
@@ -913,20 +1019,48 @@ export default function FinanceScreen() {
     return Math.round((to / from) * 1e4) / 1e4;
   })();
 
-  const formValid = (() => {
+  /**
+   * FIN-CATEGORY-REQUIRED. Перша причина, чому зберегти не можна, — текстом
+   * під кнопкою (раніше «Додати» просто сіріло без пояснень). null — можна.
+   */
+  type FormIssue = 'amount' | 'account' | 'target' | 'same' | 'received' | 'category';
+  const formIssueCode = ((): FormIssue | null => {
     const num = parseAmount(amount);
-    if (!num || num <= 0 || !formFrom) return false;
+    if (!num || num <= 0) return 'amount';
+    if (!formFrom) return 'account';
     if (txType === 'transfer') {
       // Переказ сам у себе грошей не переміщує, лише плутає історію.
-      if (!formTo || formTo.id === formFrom.id) return false;
+      if (!formTo) return 'target';
+      if (formTo.id === formFrom.id) return 'same';
       if (crossCurrency) {
         const credited = parseAmount(toAmount);
-        if (!credited || credited <= 0) return false;
+        if (!credited || credited <= 0) return 'received';
       }
-      return true;
+      return null;
     }
-    return !!category;
+    return category ? null : 'category';
   })();
+  const formValid = formIssueCode === null;
+  const formIssue = formIssueCode === null ? null : ({
+    amount: tr.uxFinEnterAmount,
+    account: tr.selectAccount,
+    target: tr.uxFinPickTransferTarget,
+    same: tr.uxFinSameAccounts,
+    received: tr.uxFinEnterReceived,
+    category: tr.uxFinPickCategory,
+  } as Record<FormIssue, string>)[formIssueCode];
+
+  /**
+   * FIN-DRAFT-DISCARD. Чи є що втрачати. Нова операція — будь-яке введене
+   * поле (рахунок не рахується: його підставляє форма). Правка — будь-яка
+   * відмінність від знімка на момент відкриття.
+   */
+  const formDirty = editingId
+    ? JSON.stringify([
+        txType, amount, category, note, toAmount, txClientId, txDateKey, formAccountId ?? null, formToAccountId ?? null,
+      ]) !== editInitialRef.current
+    : amount.trim() !== '' || category !== '' || note.trim() !== '' || toAmount.trim() !== ''
+      || txClientId !== null || txDatePicked;
 
   const saveTx = () => {
     if (!formValid || !formFrom) return;
@@ -1138,6 +1272,33 @@ export default function FinanceScreen() {
     setAccounts(prev => prev.map(a => (a.id === account.id ? { ...a, archived: !a.archived } : a)));
     if (!account.archived && accountFilter === account.id) setAccountFilter(null);
     haptic.light();
+    // ACCOUNT-ARCHIVE: архівація була миттєвою й безмовною — тепер тост
+    // усередині аркуша рахунків із «Скасувати».
+    if (!account.archived) {
+      showAccUndo(tr.uxFinAccountArchived.replace('{name}', account.name), () => {
+        setAccounts(prev => prev.map(a => (a.id === account.id ? { ...a, archived: false } : a)));
+      });
+    }
+  };
+
+  /**
+   * ST-FIN-10. Видалення категорії — одним тапом, тож із «Скасувати»: тост
+   * живе всередині модалки категорій (екранний тост лишився б під нею).
+   */
+  const deleteCategory = (type: CatType, name: string) => {
+    const index = cats[type].findIndex(cc => cc.name === name);
+    if (index < 0) return;
+    const removed = cats[type][index];
+    setCats(prev => ({ ...prev, [type]: prev[type].filter(cc => cc.name !== name) }));
+    haptic.light();
+    showCatUndo(tr.uxFinCategoryDeleted.replace('{name}', name), () => {
+      setCats(prev => {
+        if (prev[type].some(cc => cc.name === removed.name)) return prev;
+        const list = [...prev[type]];
+        list.splice(Math.min(index, list.length), 0, removed);
+        return { ...prev, [type]: list };
+      });
+    });
   };
 
   // Cancel / backdrop-dismiss the Add-or-Edit sheet — must reset the form,
@@ -1145,6 +1306,7 @@ export default function FinanceScreen() {
   // with whatever transaction was being edited.
   const resetTxDraft = () => {
     setEditingId(null);
+    setInlineCatOpen(false); setInlineCatName('');
     setAmount(''); setCategory(''); setNote(''); setToAmount('');
     setTxClientId(null);
     setTxDateKey(txDayKey(undefined));
@@ -1153,8 +1315,28 @@ export default function FinanceScreen() {
   };
 
   const closeAddSheet = () => {
+    draftKeptRef.current = false;
+    setDraftRestored(false);
     setShowAdd(false);
     resetTxDraft();
+  };
+
+  /** «Скасувати» у формі: введене не зникає мовчки (FIN-DRAFT-DISCARD). */
+  const cancelAddSheet = () => {
+    if (!formDirty) { closeAddSheet(); return; }
+    Alert.alert(tr.uxFinDiscardTitle, tr.uxFinDiscardBody, [
+      { text: tr.uxFinKeepEditing, style: 'cancel' },
+      { text: tr.discardChanges, style: 'destructive', onPress: closeAddSheet },
+    ]);
+  };
+
+  /** «Очистити» на плашці відновленої чернетки — чиста нова форма. */
+  const clearRestoredDraft = () => {
+    resetTxDraft();
+    setTxType('expense');
+    setFormAccountId(defaultAccountId(accounts, lastAccountRef.current));
+    setDraftRestored(false);
+    amountRef.current?.focus();
   };
 
   /**
@@ -1171,6 +1353,21 @@ export default function FinanceScreen() {
       return;
     }
     txDraftPausedRef.current = false;
+    setDraftRestored(false);
+    // FIN-DRAFT-DISCARD: свайп / тап повз аркуш / ✕ з введеними даними.
+    if (formDirty) {
+      if (!editingId) {
+        // Нова операція — чернетку відкладаємо до наступного «+».
+        draftKeptRef.current = true;
+        return;
+      }
+      // Правку відкласти нікуди («+» відкриває нову операцію) — питаємо.
+      Alert.alert(tr.uxFinDiscardTitle, tr.uxFinDiscardBody, [
+        { text: tr.uxFinKeepEditing, style: 'cancel', onPress: () => setShowAdd(true) },
+        { text: tr.discardChanges, style: 'destructive', onPress: resetTxDraft },
+      ]);
+      return;
+    }
     resetTxDraft();
   };
 
@@ -1237,6 +1434,44 @@ export default function FinanceScreen() {
       });
     }
   };
+
+  /**
+   * ST-FIN-04. Календар відкривається на місяці, який зараз дивляться
+   * (обраний день або перший місяць періоду), а не завжди на сьогоднішньому.
+   */
+  const openCalendar = () => {
+    const base = dateFilter ?? activeMonth;
+    setCalYear(base.getFullYear());
+    setCalMonth(base.getMonth());
+    setShowCal(true);
+  };
+  /**
+   * День поза поточним періодом раніше давав порожню стрічку «додайте
+   * першу»: фільтр дня застосовувався до вже обрізаного періодом списку.
+   * Тепер період переїжджає на місяць цього дня.
+   */
+  const pickCalendarDay = (dayDate: Date, isSel: boolean) => {
+    setShowCal(false);
+    if (isSel) { setDateFilter(null); return; }
+    const key = localDayKey(dayDate);
+    if (key < period.from || key > period.to) {
+      finFilter.setPeriod(resolvePeriod('month', key.slice(0, 7), new Date()));
+    }
+    setDateFilter(dayDate);
+  };
+  /** Будь-який фільтр стрічки, крім типового стану. */
+  const feedFiltersActive = filter !== 'all' || !!dateFilter || !!accountFilter || unassignedOnly || !!currencyFilter;
+  // setCurrency стабільний (useCallback у хуку), сам об'єкт finFilter — ні:
+  // залежність від нього перебудовувала б шапку стрічки щорендера (PERF-4).
+  const setFilterCurrency = finFilter.setCurrency;
+  const resetFeedFilters = useCallback(() => {
+    haptic.light();
+    setFilter('all');
+    setDateFilter(null);
+    setAccountFilter(null);
+    setUnassignedOnly(false);
+    setFilterCurrency(null);
+  }, [setFilterCurrency]);
 
   // Calendar helpers
   const firstDay = (() => { const d = new Date(calYear, calMonth, 1).getDay(); return d === 0 ? 6 : d - 1; })();
@@ -1322,10 +1557,43 @@ export default function FinanceScreen() {
    * запису відправив би їх у колекцію як справжні категорії.
    */
   const categoryPickerOptions = useMemo<PickerOption[]>(
-    () => categoryOptions(categoryMapToRows(cats), txs, catType, lang)
-      .map(cat => ({ id: cat.name, label: cat.name, icon: cat.icon })),
-    [cats, txs, catType, lang],
+    () => [
+      ...categoryOptions(categoryMapToRows(cats), txs, catType, lang)
+        .map(cat => ({ id: cat.name, label: cat.name, icon: cat.icon })),
+      // NAT-IPAD-FIN-07: «+ Нова категорія» видно завжди, а не лише після
+      // того, як у пошуку набрали назву, якої немає.
+      { id: CREATE_CATEGORY_OPTION, label: tr.newCategory, icon: 'plus' as IconSymbolName },
+    ],
+    [cats, txs, catType, lang, tr],
   );
+  /** Вибір у пікері категорій: синтетичний рядок відкриває інлайн-поле назви. */
+  const onPickCategory = useCallback((id: string | null) => {
+    if (id === CREATE_CATEGORY_OPTION) {
+      setInlineCatName('');
+      // Поле з autoFocus — лише після зникнення пікера (NAT-02): інакше
+      // клавіатура зʼявляється під модалкою, що ще закривається.
+      afterModalExit(() => setInlineCatOpen(true));
+      return;
+    }
+    setCategory(id ?? '');
+  }, []);
+  const inlineCatIssue = inlineCatOpen && inlineCatName.trim()
+    ? categoryNameIssue(catType, inlineCatName, cats[catType].map(cat => cat.name))
+    : null;
+  const submitInlineCategory = () => {
+    const name = inlineCatName.trim();
+    if (!name) return;
+    if (inlineCatIssue === 'duplicate') {
+      // Така вже є — просто обираємо її, а не сваримось.
+      const existing = cats[catType].find(cat => cat.name.trim().toLowerCase() === name.toLowerCase());
+      if (existing) setCategory(existing.name);
+      setInlineCatOpen(false); setInlineCatName('');
+      return;
+    }
+    if (inlineCatIssue) return;
+    createFormCategory(name);
+    setInlineCatOpen(false); setInlineCatName('');
+  };
 
   /**
    * «+» у пікері. Довжину перевіряємо ТУТ, а не в сховищі: categoryMapToRows
@@ -1556,8 +1824,43 @@ export default function FinanceScreen() {
               ) : null}
             </View>
 
+            {/* ST-FIN-18: режим вибору з меню, поки нічого не вибрано —
+                підказка і вихід (панель дій з'являється з першим рядком). */}
+            {bulkMode && bulkIds.size === 0 ? (
+              <TouchableOpacity
+                onPress={clearBulk}
+                accessibilityRole="button"
+                accessibilityLabel={`${tr.uxFinSelectHint}. ${tr.cancel}`}
+                testID="tx-bulk-mode-hint"
+                style={[s.dateChip, { backgroundColor: c.accent }]}>
+                <IconSymbol name="checkmark.circle" size={14} color={c.onAccent} />
+                <Text style={{ color: c.onAccent, fontSize: 12, fontFamily: fontFamily.semibold, marginLeft: 6, flexShrink: 1 }}>
+                  {tr.uxFinSelectHint}
+                </Text>
+                <IconSymbol name="xmark" size={14} color={c.onAccent} style={{ marginLeft: 6 }} />
+              </TouchableOpacity>
+            ) : null}
+
+            {/* Порожньо під фільтрами — «нічого не знайдено» і скидання, а не
+                «додайте першу» (ST-FIN-04). До першого читання — лише скелети
+                (ST-FIN-21). */}
+            {initialized && groups.length === 0 && !loadFailed && feedFiltersActive && (
+              <View style={{ alignItems: 'center', paddingVertical: 48 }}>
+                <AccentIcon isDark={isDark} icon="magnifyingglass" accent="lime" size="lg" style={{ width: 64, height: 64, borderRadius: 32, marginBottom: 14 }} />
+                <Text style={{ color: c.text, fontSize: 16, marginTop: 6, fontFamily: fontFamily.semibold }}>{tr.nothingFound}</Text>
+                <TouchableOpacity
+                  onPress={resetFeedFilters}
+                  accessibilityRole="button"
+                  testID="tx-empty-reset-filters"
+                  style={{ marginTop: 18, paddingHorizontal: 20, paddingVertical: 12, minHeight: 44, borderRadius: 999, backgroundColor: c.accent, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <IconSymbol name="xmark" size={14} color={c.onAccent} />
+                  <Text style={{ color: c.onAccent, fontFamily: fontFamily.semibold, fontSize: 14 }}>{tr.pbResetFilters}</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+
             {/* Empty state with CTA */}
-            {groups.length === 0 && !loadFailed && (
+            {initialized && groups.length === 0 && !loadFailed && !feedFiltersActive && (
               <View style={{ alignItems: 'center', paddingVertical: 48 }}>
                 <AccentIcon isDark={isDark} icon="banknote" accent="lime" size="lg" style={{ width: 64, height: 64, borderRadius: 32, marginBottom: 14 }} />
                 <Text style={{ color: c.text, fontSize: 16, marginTop: 6, fontFamily: fontFamily.semibold }}>{tr.noTransactions}</Text>
@@ -1578,6 +1881,7 @@ export default function FinanceScreen() {
     c.accent, c.onAccent, c.green, c.red, c.sub, c.text, dateFilter, filter,
     groups.length, initialized, isDark, staticShown, isWide, lang, loadFailed, locale, openAdd,
     retryLoad, tr, todayDueCard, opsNotices, hasTodayDue,
+    feedFiltersActive, resetFeedFilters, bulkMode, bulkIds.size, clearBulk,
   ]);
   // Телефон (11.2026): заголовок розділу гортається зі стрічкою — гніздо
   // ScrollHeaderSlot читає його з провайдера, тож сама шапка стрічки лишається
@@ -1733,7 +2037,9 @@ export default function FinanceScreen() {
   // — «Перенесено з минулого» за період фільтра. Курсів немає, тож суми між
   // валютами немає свідомо. Тап — усі рахунки. До першого читання — нічого
   // (нуль до завантаження збрехав би).
-  const balanceCodes = orderCurrencies(Object.keys(overview.totalByCurrency), primaryCurrency);
+  const balanceCodes = currencyFilter
+    ? [currencyFilter]
+    : orderCurrencies(Object.keys(overview.totalByCurrency), primaryCurrency);
   const headerKpis = initialized && !loadFailed ? (
     visibleAccounts.length > 0 ? (
       <>
@@ -1790,6 +2096,13 @@ export default function FinanceScreen() {
       onPress: () => afterModalExit(() => { setAccForm(null); setShowAccounts(true); }),
     },
     { key: 'banks', label: tr.piggyBanks, icon: 'building.columns.fill', onPress: () => router.push('/banks') },
+    // ST-FIN-05: основна валюта — не лише з картки вкладки «Рахунки».
+    {
+      key: 'primaryCurrency',
+      label: `${tr.primaryCurrency} · ${primaryCurrency}`,
+      icon: 'dollarsign.circle.fill',
+      onPress: () => afterModalExit(() => setShowPrimaryPicker(true)),
+    },
     ...(tab === 'transactions' ? [
       {
         key: 'calendar',
@@ -1798,7 +2111,7 @@ export default function FinanceScreen() {
           : tr.calendar,
         icon: 'calendar' as const,
         separatorBefore: true,
-        onPress: () => afterModalExit(() => setShowCal(true)),
+        onPress: () => afterModalExit(openCalendar),
       },
       {
         key: 'compact',
@@ -1806,6 +2119,14 @@ export default function FinanceScreen() {
         icon: 'rectangle.stack' as const,
         checked: compact,
         onPress: () => setCompact(v => !v),
+      },
+      // ST-FIN-18: масовий вибір не лише довгим дотиком.
+      {
+        key: 'select',
+        label: tr.uxFinSelectOps,
+        icon: 'checkmark.circle' as const,
+        checked: selectionMode,
+        onPress: () => { if (selectionMode) clearBulk(); else setBulkMode(true); },
       },
     ] : []),
   ];
@@ -1925,7 +2246,7 @@ export default function FinanceScreen() {
           <SubscriptionsPanel embedded={{ bottomInset: tabBarInset }} />
         ) : tab === 'accounts' ? (
           <AccountsTab
-            accounts={accounts}
+            accounts={tabAccounts}
             overview={overview}
             money={money}
             kindLabel={kindLabel}
@@ -1941,7 +2262,7 @@ export default function FinanceScreen() {
               <PeriodFlowCard
                 currencies={allCurrencies}
                 totalsByCurrency={flowTotalsByCurrency}
-                primaryCode={primaryCurrency}
+                primaryCode={currencyFilter ?? primaryCurrency}
                 onPickPrimary={() => setShowPrimaryPicker(true)}
                 fmt={fmtCur}
                 isDark={isDark}
@@ -2079,7 +2400,7 @@ export default function FinanceScreen() {
                       return (
                         <TouchableOpacity
                           key={di}
-                          onPress={() => { setDateFilter(isSel ? null : dayDate); setShowCal(false); }}
+                          onPress={() => pickCalendarDay(dayDate, isSel)}
                           accessibilityRole="button"
                           accessibilityLabel={[
                             dayDate.toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' }),
@@ -2111,12 +2432,29 @@ export default function FinanceScreen() {
 
       {/* ─── Add Modal ─── */}
       <SheetModal visible={showAdd} onClose={handleAddSheetClosed}>
-        <View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: c.sheet, ...glassRimFor(c.sheet, 'strong') }]}>
+        {/* Висота — від того, що лишилось над клавіатурою: сума тепер у
+            фокусі одразу (ST-FIN-02), і 88% екрана над клавіатурою виносили
+            верх форми під статус-бар. 72 — рядок «ручка + ✕» і відступ. */}
+        <View style={[s.sheet, { maxHeight: Math.max(240, Math.min(height * 0.88, height - formKeyboard - insets.top - 72)), backgroundColor: c.sheet, ...glassRimFor(c.sheet, 'strong') }]}>
           <OverlayMaterial isDark={isDark} />
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
-                  {editingId ? (
-                    <Text style={{ color: c.text, fontSize: 18, fontFamily: fontFamily.semibold, marginBottom: 14 }}>{tr.editTransaction}</Text>
+                  <Text style={{ color: c.text, fontSize: 18, fontFamily: fontFamily.semibold, marginBottom: 14 }} accessibilityRole="header">
+                    {editingId ? tr.editTransaction : tr.uxFinNewTransaction}
+                  </Text>
+
+                  {/* FIN-DRAFT-DISCARD: повернули відкладену чернетку. */}
+                  {draftRestored && !editingId ? (
+                    <View style={[s.draftBanner, { backgroundColor: c.dim }]} testID="tx-draft-restored">
+                      <IconSymbol name="doc.text" size={14} color={c.sub} />
+                      <Text style={{ flex: 1, color: c.sub, fontSize: 12, fontFamily: fontFamily.medium }}>{tr.uxFinDraftRestored}</Text>
+                      <TouchableOpacity
+                        onPress={clearRestoredDraft}
+                        accessibilityRole="button"
+                        style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
+                        <Text style={{ color: c.accent, fontSize: 13, fontFamily: fontFamily.semibold }}>{tr.clear}</Text>
+                      </TouchableOpacity>
+                    </View>
                   ) : null}
 
                   {/* Вид операції: переказ — третій рівноправний, а не витрата */}
@@ -2128,6 +2466,7 @@ export default function FinanceScreen() {
                           onPress={() => {
                             setTxType(t);
                             setCategory('');
+                            setInlineCatOpen(false); setInlineCatName('');
                           }}
                           accessibilityRole="button"
                           accessibilityState={{ selected: txType === t }}
@@ -2155,18 +2494,27 @@ export default function FinanceScreen() {
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Text style={{ color: formColor, fontSize: 28, fontFamily: fontFamily.light }}>{formCur.symbol}</Text>
                       <TextInput
+                        ref={amountRef}
                         placeholder="0"
                         placeholderTextColor={c.sub}
                         value={amount}
                         onChangeText={t => setAmount(cleanAmountInput(t))}
                         keyboardType="decimal-pad"
+                        // ST-FIN-02: нова операція починається з суми — без
+                        // зайвого тапу; правку не фокусуємо (її відкривають
+                        // переглянути й змінити щось одне).
+                        autoFocus={!editingId}
+                        returnKeyType={SHOW_AMOUNT_DONE_BAR ? 'done' : undefined}
+                        inputAccessoryViewButtonLabel={SHOW_AMOUNT_DONE_BAR ? tr.notesFormatDone : undefined}
                         accessibilityLabel={tr.amount}
                         style={{ color: formColor, fontSize: 38, fontFamily: fontFamily.semibold, letterSpacing: -1, flex: 1 }}
                       />
                     </View>
                   </View>
 
-                  {/* Рахунок(и) */}
+                  {/* Рахунок(и). onTouchStart знімає фокус із суми до відкриття
+                      пікера (NAT-IPAD-FIN-08). */}
+                  <View onTouchStart={blurFormInputs}>
                   {txType === 'transfer' ? (
                     <>
                       <PickerField
@@ -2202,6 +2550,7 @@ export default function FinanceScreen() {
                       tr={tr}
                     />
                   )}
+                  </View>
 
                   {visibleAccounts.length === 0 && (
                     <TouchableOpacity
@@ -2224,6 +2573,7 @@ export default function FinanceScreen() {
                           {curOf(formTo!.currency).symbol}
                         </Text>
                         <TextInput
+                          ref={toAmountRef}
                           placeholder="0"
                           placeholderTextColor={c.sub}
                           value={toAmount}
@@ -2241,6 +2591,7 @@ export default function FinanceScreen() {
                     </>
                   )}
 
+                  <View onTouchStart={blurFormInputs}>
                   <TxDateField
                     value={txDateKey}
                     onChange={pickTxDate}
@@ -2252,17 +2603,57 @@ export default function FinanceScreen() {
 
                   {txType !== 'transfer' && (
                     <PickerField
-                      label={tr.category}
+                      // FIN-CATEGORY-REQUIRED: обовʼязковість видно одразу —
+                      // позначка «*» і підказка замість порожнього поля.
+                      label={`${tr.category} *`}
                       icon="tag.fill"
                       options={categoryPickerOptions}
                       value={category || null}
-                      onSelect={id => setCategory(id ?? '')}
+                      onSelect={onPickCategory}
+                      emptyOption={{ label: tr.uxFinPickCategory }}
                       createOption={categoryCreateOption}
                       colors={pickerColors}
                       isDark={isDark}
                       tr={tr}
                     />
                   )}
+                  </View>
+
+                  {/* NAT-IPAD-FIN-07: нова категорія без набору в пошуку. */}
+                  {txType !== 'transfer' && inlineCatOpen ? (
+                    <View style={{ marginTop: 10, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                      <TextInput
+                        placeholder={tr.newCategory}
+                        placeholderTextColor={c.sub}
+                        value={inlineCatName}
+                        onChangeText={setInlineCatName}
+                        autoFocus
+                        returnKeyType="done"
+                        onSubmitEditing={submitInlineCategory}
+                        accessibilityLabel={tr.newCategory}
+                        style={[s.input, { flex: 1, backgroundColor: c.dim, color: c.text }]}
+                      />
+                      <TouchableOpacity
+                        onPress={() => { setInlineCatOpen(false); setInlineCatName(''); }}
+                        accessibilityRole="button"
+                        accessibilityLabel={tr.cancel}
+                        style={[s.iconBtn44, { backgroundColor: c.dim }]}>
+                        <IconSymbol name="xmark" size={14} color={c.sub} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={submitInlineCategory}
+                        disabled={!inlineCatName.trim() || inlineCatIssue === 'tooLong'}
+                        accessibilityRole="button"
+                        accessibilityLabel={tr.add}
+                        accessibilityState={{ disabled: !inlineCatName.trim() || inlineCatIssue === 'tooLong' }}
+                        style={[s.iconBtn44, { backgroundColor: inlineCatName.trim() && inlineCatIssue !== 'tooLong' ? c.accent : c.dim }]}>
+                        <IconSymbol name="checkmark" size={14} color={inlineCatName.trim() && inlineCatIssue !== 'tooLong' ? c.onAccent : c.sub} />
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
+                  {txType !== 'transfer' && inlineCatOpen && inlineCatIssue === 'tooLong' ? (
+                    <Text style={{ color: c.red, fontSize: 12, marginTop: 6 }}>{tr.categoryNameTooLong}</Text>
+                  ) : null}
 
                   {clients.length > 0 && txType !== 'transfer' ? (
                     <View style={{ marginTop: 16 }}>
@@ -2279,16 +2670,20 @@ export default function FinanceScreen() {
                   {/* Note */}
                   <Text style={[s.label, { color: c.sub }]}>{tr.note}</Text>
                   <TextInput
+                    ref={noteRef}
                     placeholder={tr.notePlaceholder}
                     placeholderTextColor={c.sub}
                     value={note}
                     onChangeText={setNote}
                     accessibilityLabel={tr.note}
+                    // ST-FIN-02: зберегти просто з клавіатури.
+                    returnKeyType="done"
+                    onSubmitEditing={() => { if (formValid) saveTx(); }}
                     style={[s.input, { backgroundColor: c.dim, color: c.text }]}
                   />
 
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 20 }}>
-                    <TouchableOpacity onPress={() => closeAddSheet()} style={[s.btn, { flex: 1, backgroundColor: c.dim }]}>
+                    <TouchableOpacity onPress={cancelAddSheet} accessibilityRole="button" style={[s.btn, { flex: 1, backgroundColor: c.dim }]}>
                       <Text style={{ color: c.sub, fontFamily: fontFamily.semibold }}>{tr.cancel}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -2305,6 +2700,10 @@ export default function FinanceScreen() {
                       <Text style={{ color: formValid ? c.onAccent : c.sub, fontFamily: fontFamily.semibold, marginLeft: 6 }}>{editingId ? tr.save : tr.add}</Text>
                     </TouchableOpacity>
                   </View>
+                  {/* FIN-CATEGORY-REQUIRED: чому кнопка неактивна. */}
+                  {formIssue ? (
+                    <Text testID="tx-form-issue" style={{ color: c.sub, fontSize: 12, textAlign: 'center', marginTop: 8 }}>{formIssue}</Text>
+                  ) : null}
           </ScrollView>
         </View>
       </SheetModal>
@@ -2458,11 +2857,13 @@ export default function FinanceScreen() {
                                 <Text style={{ color: c.sub, fontSize: 10, fontFamily: fontFamily.semibold }}>{tr.defaultCategory}</Text>
                               </View>
                             : <TouchableOpacity
-                                onPress={() => setCats(prev => ({ ...prev, [catTab]: prev[catTab].filter(cc => cc.name !== cat.name) }))}
+                                onPress={() => deleteCategory(catTab, cat.name)}
                                 accessibilityRole="button"
                                 accessibilityLabel={`${tr.delete}: ${cat.name}`}
-                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                                <IconSymbol name="trash" size={14} color={c.sub} />
+                                // ST-FIN-10: справжні 44pt, а не 14pt + hitSlop
+                                // (hitSlop не виходить за межі рядка, A11Y-08).
+                                style={s.iconBtn44}>
+                                <IconSymbol name="trash" size={16} color={c.sub} />
                               </TouchableOpacity>
                           }
                         </View>
@@ -2545,6 +2946,8 @@ export default function FinanceScreen() {
               </View>
             </Pressable>
           </Pressable>
+          {/* «Категорію видалено · Скасувати» — поверх модалки (ST-FIN-10). */}
+          {catUndoElement}
         </KeyboardAvoidingView>
       </Modal>
 
@@ -2597,22 +3000,27 @@ export default function FinanceScreen() {
                           {a.archived ? ` · ${tr.accountArchived}` : ''}
                         </Text>
                       </View>
-                      <TouchableOpacity
-                        onPress={() => openAccountForm(a)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${tr.edit}: ${a.name}`}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                        <IconSymbol name="pencil" size={16} color={c.sub} />
-                      </TouchableOpacity>
-                      {/* Видалення немає навмисно: операції рахунку нікуди не
-                          діваються, і стертий рахунок лишив би їх без валюти. */}
-                      <TouchableOpacity
-                        onPress={() => toggleArchive(a)}
-                        accessibilityRole="button"
-                        accessibilityLabel={a.archived ? tr.unarchiveAccount : tr.archiveAccount}
-                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                        <IconSymbol name={a.archived ? 'arrow.uturn.backward' : 'archivebox.fill'} size={16} color={c.sub} />
-                      </TouchableOpacity>
+                      {/* ACCOUNT-ARCHIVE: дві окремі цілі по 44pt із проміжком —
+                          раніше 16pt-іконки з hitSlop накладались, і «змінити»
+                          легко влучало в «архівувати». */}
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TouchableOpacity
+                          onPress={() => openAccountForm(a)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${tr.edit}: ${a.name}`}
+                          style={[s.iconBtn44, { backgroundColor: c.dim }]}>
+                          <IconSymbol name="pencil" size={16} color={c.sub} />
+                        </TouchableOpacity>
+                        {/* Видалення немає навмисно: операції рахунку нікуди не
+                            діваються, і стертий рахунок лишив би їх без валюти. */}
+                        <TouchableOpacity
+                          onPress={() => toggleArchive(a)}
+                          accessibilityRole="button"
+                          accessibilityLabel={a.archived ? tr.unarchiveAccount : tr.archiveAccount}
+                          style={[s.iconBtn44, { backgroundColor: c.dim }]}>
+                          <IconSymbol name={a.archived ? 'arrow.uturn.backward' : 'archivebox.fill'} size={16} color={c.sub} />
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   );
                 })}
@@ -2809,6 +3217,8 @@ export default function FinanceScreen() {
             )}
 
           </ScrollView>
+          {/* «Рахунок архівовано · Скасувати» — усередині аркуша (ACCOUNT-ARCHIVE). */}
+          {accUndoElement}
         </View>
       </SheetModal>
 
@@ -2925,6 +3335,9 @@ const s = StyleSheet.create({
   navBtn:      { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   dayCell:     { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   daydot:      { width: 4, height: 4, borderRadius: 2, marginTop: 2 },
+  // 44pt-ціль без hitSlop (A11Y-08): кошик категорії, дії рахунку, інлайн-категорія.
+  iconBtn44:   { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  draftBanner: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: Atlas.radius.medium, paddingLeft: 12, marginBottom: 14 },
   clearBtn:    { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 14, paddingVertical: 12, minHeight: 44, borderRadius: 999 },
   // Compact rows
   txCompact:   { borderRadius: Atlas.radius.large, paddingRight: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },

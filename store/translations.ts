@@ -1,5 +1,131 @@
 export type Lang = 'uk' | 'en';
 
+export type IntegrationsHubKey =
+  | 'title'
+  | 'cardWorksection'
+  | 'cardGoogle'
+  | 'cardImtechhub'
+  | 'otherServices'
+  | 'wsKeyHost'
+  | 'wsKeyKey'
+  | 'wsConnect'
+  | 'wsConnectOwn'
+  | 'wsReenableFixed'
+  | 'wsProjects'
+  | 'wsEnable'
+  | 'wsDisable'
+  | 'wsTargetNew'
+  | 'wsTargetExisting'
+  | 'wsPreviewCount'
+  | 'wsLocalTasksKept'
+  | 'wsConfirm'
+  | 'wsPeople'
+  | 'wsPeopleAuto'
+  | 'wsPeopleManual'
+  | 'wsPeopleUnmatched'
+  | 'wsPeopleRefresh'
+  | 'wsDisplay'
+  | 'wsFilterAll'
+  | 'wsFilterMine'
+  | 'wsDefaultView'
+  | 'wsViewList'
+  | 'wsViewKanban'
+  | 'wsViewTimeline'
+  | 'wsShowInTasks'
+  | 'wsShowInHome'
+  | 'wsShowInCalendar'
+  | 'wsCardFields'
+  | 'wsWebhookActive'
+  | 'wsWebhookUnavailable'
+  | 'wsWebhookFailed'
+  | 'wsOutboxDead'
+  | 'wsRetry'
+  | 'wsBadge'
+  | 'wsOpenInWs'
+  | 'wsLockedHint'
+  | 'wsTimeLocalHint'
+  | 'wsPriorityRaw'
+  | 'wsReadOnlyUnmapped'
+  | 'wsLocalOnly'
+  | 'wsLocalOnlyFixed'
+  | 'wsSending'
+  | 'wsAddSubtaskWs'
+  | 'wsChecklistAsComment'
+  | 'wsComplete'
+  | 'wsUnlink'
+  | 'wsUnlinkConfirm'
+  | 'wsDeletedBadge'
+  | 'wsBulkSkipped'
+  | 'wsConflict'
+  | 'wsConflictLocal'
+  | 'wsConflictRemote'
+  | 'ihStatus'
+  | 'ihProject'
+  | 'ihProjectAuthorNote'
+  | 'ihWebhookUrl'
+  | 'ihCopy'
+  | 'ihApiKey'
+  | 'ihRecentEvents'
+  | 'ihRejections'
+  | 'ihOutbox'
+  | 'ihRotate'
+  | 'ihRotateHint'
+  | 'ihRotateWindow'
+  | 'ihRotateFinish'
+  | 'ihRotateCancel'
+  | 'ihFromEnv'
+  | 'ihOldLinks'
+  | 'gcalSetupGuide'
+  | 'subtitle'
+  | 'wsLabel'
+  | 'wsKeyHint'
+  | 'wsReadOnlyCard'
+  | 'wsMirroredProjects'
+  | 'wsNoProjects'
+  | 'wsCounts'
+  | 'wsPreview'
+  | 'wsPreviewTruncated'
+  | 'wsUnmatchedPeople'
+  | 'wsPickProject'
+  | 'wsNoOwnedProjects'
+  | 'wsEnabledNotice'
+  | 'wsDisableConfirm'
+  | 'wsReconnect'
+  | 'wsDisconnect'
+  | 'wsDisconnectConfirm'
+  | 'wsPersonNone'
+  | 'wsOwnerNotMapped'
+  | 'wsConflictsTitle'
+  | 'wsConflictApply'
+  | 'wsFieldTitle'
+  | 'wsFieldDeadline'
+  | 'wsFieldPriority'
+  | 'wsFieldAssignee'
+  | 'wsFieldStatus'
+  | 'wsFieldExternalPriority'
+  | 'wsFieldWsLink'
+  | 'wsChecklist'
+  | 'wsChecklistPlaceholder'
+  | 'wsChecklistSent'
+  | 'wsUnlinked'
+  | 'wsCompleteHint'
+  | 'wsShortcut'
+  | 'wsCreateToWs'
+  | 'wsCreateLocalForced'
+  | 'wsMoveToWs'
+  | 'wsDeleteBlocked'
+  | 'wsStartLocked'
+  | 'ihUnavailable'
+  | 'ihConfigured'
+  | 'ihNotConfigured'
+  | 'ihApiUrl'
+  | 'ihSave'
+  | 'ihNextSecret'
+  | 'ihNone'
+  | 'ihOutboxCounts'
+  | 'ihCopied'
+  | 'ihKeySet';
+
 export interface Translations {
   integrations: string;
   // Tabs
@@ -2857,6 +2983,34 @@ export interface Translations {
   todayPaneActivity: string;
   todayPaneTracked: string;
   todayPaneNoTracked: string;
+  dayActEditTitle: string;
+  dayActStart: string;
+  dayActEnd: string;
+  dayActDateLabel: string;
+  dayActTimeLabel: string;
+  dayActDuration: string;
+  dayActDelete: string;
+  dayActDeleteConfirm: string;
+  dayActDeleteYes: string;
+  dayActErrInvalid: string;
+  dayActErrOrder: string;
+  dayActErrFuture: string;
+  dayActErrSave: string;
+  dayActRunningTitle: string;
+  dayActRunningHint: string;
+  dayActStopTimer: string;
+  dayActClear: string;
+  dayActClearHint: string;
+  dayActClearFrom: string;
+  dayActClearTo: string;
+  dayActClearPreset8: string;
+  dayActClearPresetNow: string;
+  dayActClearSummary: string;
+  dayActClearNone: string;
+  dayActClearErrRange: string;
+  dayActClearApply: string;
+  dayActBlockEditable: string;
+  dayActBlockRunning: string;
   todayPaneNow: string;
   todayPaneMeetings: string;
   todayPaneNoMeetings: string;
@@ -3110,9 +3264,55 @@ export interface Translations {
     integration_internal_error: string;
     generic: string;
     attention: string;
+    ws_user_not_mapped: string;
+    ws_owner_not_mapped: string;
+    ws_assignee_not_mapped: string;
+    ws_person_taken: string;
+    ws_project_already_bound: string;
+    ws_parent_not_linked: string;
+    ws_local_only_immutable: string;
+    ws_comment_add_only: string;
+    ws_create_ambiguous: string;
+    ws_payload_too_large: string;
+    ws_webhook_unavailable: string;
+    ws_webhook_failed: string;
+    imtechhub_rotation_pending: string;
+    imtechhub_project_forbidden: string;
+    ws_binding_project_fixed: string;
+    ws_task_already_linked: string;
+    access_lost: string;
+    not_configured: string;
+    ws_project_owner_required: string;
+    sync_busy: string;
+    source_too_large: string;
+    imtechhub_api_key_required: string;
+    invalid_api_key: string;
+    invalid_api_url: string;
+    imtechhub_not_rotating: string;
+    not_ws_task: string;
+    ws_mirror_account_personal: string;
+    use_worksection_projects: string;
+    invalid_display: string;
+    invalid_target: string;
+    unknown_ws_person: string;
+    not_ws_mirror: string;
+    invalid_state: string;
+    outbox_delivered: string;
+    invalid_people: string;
+    unknown_project: string;
+    forbidden: string;
+    not_found: string;
+    gone: string;
+    remote_conflict: string;
+    response_too_large: string;
+    pagination_incomplete: string;
+    invalid_outbox_op: string;
   };
   integrationForm: { connectionLabel: string; connectionLabelPlaceholder: string };
   // ── end area: integrations-errors ──
+  // ── area: integrations-hub (worksection-2way §13) ──
+  integrationsHub: Record<IntegrationsHubKey, string>;
+  // ── end area: integrations-hub ──
   // ── area: watch-devices (docs/specs/watch-lockscreen-v1.md §13.1) ──
   devicesTitle: string;
   devicesRow: string;
@@ -3144,6 +3344,127 @@ export interface Translations {
   timerNotifMore: string;
   timerNotifTitle: string;
   // ── end area: watch-devices ──
+  // ── area: ux-heuristic-audit ──
+  uxDayActSessionSaved: string;
+  uxDayActSessionDeleted: string;
+  uxDayActRangeCleared: string;
+  uxTasksDeleteTitle: string;
+  uxTasksDeleteUndoHint: string;
+  uxTasksBulkDeleteBody: string;
+  uxTasksSubtaskDeleted: string;
+  uxTasksScopeSwitched: string;
+  uxTasksMeetingDeleteRecurringBody: string;
+  uxTasksMeetingDeleteOnlyThis: string;
+  uxTasksMeetingDeleteSeries: string;
+  uxTasksTaskNotFound: string;
+  uxTasksTaskNotFoundHint: string;
+  uxTasksMoreCount: string;
+  uxCalScopeEditTitle: string;
+  uxCalScopeDeleteTitle: string;
+  uxCalScopeOnlyThis: string;
+  uxCalScopeAll: string;
+  uxCalMeetingDeleted: string;
+  uxCalOccurrenceDeleted: string;
+  uxClientsArchivedMatches: string;
+  uxClientDiscardTitle: string;
+  uxClientDiscardMsg: string;
+  uxNotesLineTaskHint: string;
+  uxFinNewTransaction: string;
+  uxFinPickCategory: string;
+  uxFinEnterAmount: string;
+  uxFinEnterReceived: string;
+  uxFinPickTransferTarget: string;
+  uxFinSameAccounts: string;
+  uxFinDiscardTitle: string;
+  uxFinDiscardBody: string;
+  uxFinKeepEditing: string;
+  uxFinDraftRestored: string;
+  uxFinCategoryDeleted: string;
+  uxFinAccountArchived: string;
+  uxFinSelectOps: string;
+  uxFinSelectHint: string;
+  uxFinBankDeposited: string;
+  uxFinBankWithdrawn: string;
+  uxFinBankOverBalance: string;
+  uxFinSubRenewOnly: string;
+  uxFinSubRenewShort: string;
+  uxFinSubPayFromAccount: string;
+  uxFinSubActionsHint: string;
+  uxFinSubAccountHint: string;
+  uxFinSubPaidToast: string;
+  uxHealthQuickAdded: string;
+  uxHealthNoDataBody: string;
+  uxKeyboardDone: string;
+  uxTimeEntryDeleted: string;
+  uxTimeEntryTrimmed: string;
+  uxTimeEntryMarkedNormal: string;
+  uxWorkoutLogTitle: string;
+  uxWorkoutEditTitle: string;
+  uxWorkoutType: string;
+  uxWorkoutDurationMin: string;
+  uxWorkoutCaloriesKcal: string;
+  uxWorkoutDeleteTitle: string;
+  uxWorkoutEmptyHint: string;
+  uxWorkoutProgramEmpty: string;
+  uxTrainDiscardTitle: string;
+  uxTrainDiscardMsg: string;
+  uxTrainProgramSaved: string;
+  uxTrainExerciseEmptyPlaceholder: string;
+  uxTrainExerciseEmptyHint: string;
+  uxTrainColorRed: string;
+  uxTrainColorOrange: string;
+  uxTrainColorYellow: string;
+  uxTrainColorGreen: string;
+  uxTrainColorBlue: string;
+  uxTrainColorIndigo: string;
+  uxTrainColorViolet: string;
+  uxTrainColorPink: string;
+  tgUnitSec: string;
+  authEmailRequired: string;
+  authPasswordRequired: string;
+  uxAuthCodeSentTo: string;
+  uxAuthResendCode: string;
+  uxAuthChangeEmail: string;
+  uxInviteNotNow: string;
+  uxDataClearTitle: string;
+  uxDataClearMsg: string;
+  uxDataClearGuestMsg: string;
+  uxDataClearPendingMsg: string;
+  uxDataClearContinue: string;
+  uxDataClearConfirmTitle: string;
+  uxDataClearConfirmMsg: string;
+  uxDataClearAction: string;
+  uxDataClearDoneTitle: string;
+  uxDataClearDoneMsg: string;
+  uxDataClearDoneGuestMsg: string;
+  uxDataClearHint: string;
+  uxDataClearRow: string;
+  uxDataClearRowSub: string;
+  uxDataClearGuestRowSub: string;
+  uxSyncOtherRecords: string;
+  uxSyncUntitledRecord: string;
+  uxSyncReleaseTitle: string;
+  uxSyncReleaseMsg: string;
+  uxSyncReleaseAction: string;
+  uxSyncDraftDeleteTitle: string;
+  uxSyncDraftDeleteMsg: string;
+  uxSyncNeutralTitle: string;
+  uxSyncNeutralSummary: string;
+  uxUpdPendingHint: string;
+  uxUpdExportJson: string;
+  uxUpdExportSavedTitle: string;
+  uxUpdExportSavedMsg: string;
+  uxUpdExportFailed: string;
+  uxLogoutRejected: string;
+  uxLogoutLocalOnly: string;
+  uxLogoutTimers: string;
+  uxLogoutOpenSync: string;
+  uxFbDiscardTitle: string;
+  uxFbDiscardMsg: string;
+  uxFbKeepEditing: string;
+  uxFbDiscard: string;
+  uxMenuApproveWeek: string;
+  // ── end area: ux-heuristic-audit ──
 }
 
 const uk: Translations = {
@@ -5862,6 +6183,34 @@ const uk: Translations = {
   todayPaneActivity: 'Активність дня',
   todayPaneTracked: 'Відстежено',
   todayPaneNoTracked: 'Відстеженого часу сьогодні ще немає — запустіть таймер завдання чи зустрічі',
+  dayActEditTitle: 'Сесія',
+  dayActStart: 'Початок',
+  dayActEnd: 'Кінець',
+  dayActDateLabel: 'Дата (РРРР-ММ-ДД)',
+  dayActTimeLabel: 'Час (ГГ:ХХ)',
+  dayActDuration: 'Тривалість',
+  dayActDelete: 'Видалити сесію',
+  dayActDeleteConfirm: 'Видалити цю сесію? Час зникне з графіка й екранів «Час».',
+  dayActDeleteYes: 'Так, видалити',
+  dayActErrInvalid: 'Перевірте дату й час',
+  dayActErrOrder: 'Кінець має бути пізніше за початок',
+  dayActErrFuture: 'Кінець не може бути в майбутньому',
+  dayActErrSave: 'Не вдалося зберегти. Спробуйте ще раз.',
+  dayActRunningTitle: 'Таймер іде',
+  dayActRunningHint: 'Сесію, що триває, тут змінити не можна — спершу зупиніть таймер.',
+  dayActStopTimer: 'Зупинити таймер',
+  dayActClear: 'Очистити проміжок',
+  dayActClearHint: 'Прибирає відстежений час у проміжку цього дня: сесії всередині видаляються, на краях — обрізаються.',
+  dayActClearFrom: 'Від (ГГ:ХХ)',
+  dayActClearTo: 'До (ГГ:ХХ)',
+  dayActClearPreset8: 'до 08:00',
+  dayActClearPresetNow: 'до зараз',
+  dayActClearSummary: 'Буде змінено сесій: {n}, прибрано {time}',
+  dayActClearNone: 'У цьому проміжку немає завершених сесій',
+  dayActClearErrRange: 'Початок проміжку має бути раніше за кінець',
+  dayActClearApply: 'Очистити',
+  dayActBlockEditable: 'торкніться, щоб змінити',
+  dayActBlockRunning: 'таймер іде, спершу зупиніть',
   todayPaneNow: 'Зараз',
   todayPaneMeetings: 'Зустрічі сьогодні',
   todayPaneNoMeetings: 'Зустрічей на сьогодні немає',
@@ -6118,9 +6467,180 @@ const uk: Translations = {
     integration_internal_error: 'Внутрішня помилка сервера інтеграцій. Спробуйте пізніше.',
     generic: 'Не вдалося виконати дію інтеграції. Спробуйте ще раз.',
     attention: 'Потрібно перевірити підключення.',
+    ws_user_not_mapped: 'Ваш профіль не зіставлено з Worksection — зверніться до власника інтеграції.',
+    ws_owner_not_mapped: 'Оберіть себе в списку людей Worksection, щоб увімкнути проєкти.',
+    ws_assignee_not_mapped: 'Цього виконавця не зіставлено з Worksection.',
+    ws_person_taken: 'Цей користувач Flowi уже зіставлений з іншою людиною у WS.',
+    ws_project_already_bound: 'Цей проєкт уже повʼязаний з іншим джерелом.',
+    ws_parent_not_linked: 'Батьківська задача ще не повʼязана з Worksection.',
+    ws_local_only_immutable: '«Лише в Flowi» не можна змінити після створення.',
+    ws_comment_add_only: 'Коментарі до задач Worksection можна лише додавати.',
+    ws_create_ambiguous: 'Не вдалося однозначно знайти створену задачу у WS. Перевірте її у Worksection.',
+    ws_payload_too_large: 'Текст задовгий для WS-API.',
+    ws_webhook_unavailable: 'Миттєві оновлення недоступні — працює опитування раз на 15 хв.',
+    ws_webhook_failed: 'Не вдалося зареєструвати webhook у Worksection.',
+    imtechhub_rotation_pending: 'Ротацію секрету ще не завершено.',
+    imtechhub_project_forbidden: 'Змінити проєкт може лише власник обох проєктів.',
+    ws_binding_project_fixed: 'Повторно увімкнути можна лише в той самий проєкт Flowi.',
+    ws_task_already_linked: 'Ця задача Worksection уже повʼязана з іншою задачею Flowi.',
+    access_lost: 'Доступ до Google втрачено. Підключіть акаунт знову.',
+    not_configured: 'Інтеграцію ще не налаштовано.',
+    ws_project_owner_required: 'Привʼязати можна лише проєкт, де ви власник.',
+    sync_busy: 'Синхронізація вже триває. Спробуйте за хвилину.',
+    source_too_large: 'Проєкт Worksection завеликий для імпорту.',
+    imtechhub_api_key_required: 'Нова адреса хаба — лише разом із власним ключем ihk_.',
+    invalid_api_key: 'Ключ хаба має починатися з ihk_.',
+    invalid_api_url: 'Потрібна https-адреса хаба без логіна й параметрів.',
+    imtechhub_not_rotating: 'Ротація секрету зараз не триває.',
+    not_ws_task: 'Задача не повʼязана з Worksection.',
+    ws_mirror_account_personal: 'Акаунт Worksection підключається без проєкту — проєкти вмикаються окремо на картці Worksection.',
+    use_worksection_projects: 'Проєкти Worksection вмикаються на картці Worksection у розділі «Інтеграції».',
+    invalid_display: 'Недійсні налаштування відображення — оновіть сторінку й спробуйте ще раз.',
+    invalid_target: 'Оберіть, куди привʼязати: новий проєкт чи існуючий проєкт Flowi.',
+    unknown_ws_person: 'Цієї людини вже немає у Worksection — оновіть список людей.',
+    not_ws_mirror: 'Це підключення не є дзеркалом Worksection.',
+    invalid_state: 'Невідомий фільтр черги Worksection.',
+    outbox_delivered: 'Запис уже доставлено у Worksection.',
+    invalid_people: 'Недійсна мапа людей — оновіть список і спробуйте ще раз.',
+    unknown_project: 'Проєкт не знайдено.',
+    forbidden: 'Недостатньо прав для цієї дії.',
+    not_found: 'Не знайдено — можливо, запис уже видалено.',
+    gone: 'Запис видалено у зовнішньому сервісі.',
+    remote_conflict: 'Зовнішній сервіс відхилив зміну через конфлікт — спробуйте ще раз.',
+    response_too_large: 'Відповідь зовнішнього сервісу завелика.',
+    pagination_incomplete: 'Не вдалося дочитати список із зовнішнього сервісу — повторимо пізніше.',
+    invalid_outbox_op: 'Невідома операція черги — зверніться до підтримки.',
   },
   integrationForm: { connectionLabel: 'Назва підключення', connectionLabelPlaceholder: 'Наприклад, команда продукту' },
   // ── end area: integrations-errors ──
+  // ── area: integrations-hub (worksection-2way §13) ──
+  integrationsHub: {
+    title: 'Інтеграції',
+    cardWorksection: 'Worksection',
+    cardGoogle: 'Google Calendar',
+    cardImtechhub: 'IMtechHub',
+    otherServices: 'Інші сервіси',
+    wsKeyHost: 'Адреса Worksection',
+    wsKeyKey: 'Адмін-ключ API',
+    wsConnect: 'Підключити',
+    wsConnectOwn: 'Підключити свій акаунт Worksection',
+    wsReenableFixed: 'Повторне ввімкнення — у той самий проєкт Flowi: {name}',
+    wsProjects: 'Проєкти Worksection',
+    wsEnable: 'Увімкнути',
+    wsDisable: 'Вимкнути',
+    wsTargetNew: 'Новий проєкт (назва з WS)',
+    wsTargetExisting: 'Існуючий проєкт',
+    wsPreviewCount: 'Буде імпортовано задач: {count}',
+    wsLocalTasksKept: '{count} локальних задач лишаються лише у Flowi',
+    wsConfirm: 'Підтвердити',
+    wsPeople: 'Люди',
+    wsPeopleAuto: 'авто',
+    wsPeopleManual: 'вручну',
+    wsPeopleUnmatched: 'не знайдено',
+    wsPeopleRefresh: 'Оновити список людей',
+    wsDisplay: 'Відображення',
+    wsFilterAll: 'Усі задачі',
+    wsFilterMine: 'Лише мої',
+    wsDefaultView: 'Вид за замовчуванням',
+    wsViewList: 'Список',
+    wsViewKanban: 'Дошка',
+    wsViewTimeline: 'Таймлайн',
+    wsShowInTasks: 'Показувати в Завданнях',
+    wsShowInHome: 'Показувати на Головній',
+    wsShowInCalendar: 'Показувати в Календарі',
+    wsCardFields: 'Поля картки',
+    wsWebhookActive: 'Миттєві оновлення увімкнено',
+    wsWebhookUnavailable: 'Миттєві оновлення недоступні — синхронізація раз на 15 хв',
+    wsWebhookFailed: 'Не вдалося увімкнути миттєві оновлення — синхронізація раз на 15 хв',
+    wsOutboxDead: 'Не надіслано у WS',
+    wsRetry: 'Повторити',
+    wsBadge: 'WS',
+    wsOpenInWs: 'Відкрити в WS',
+    wsLockedHint: 'Редагується у Worksection',
+    wsTimeLocalHint: 'Час лише у Flowi',
+    wsPriorityRaw: 'WS: {value}',
+    wsReadOnlyUnmapped: 'Лише перегляд — профіль не зіставлено з WS',
+    wsLocalOnly: 'Лише в Flowi',
+    wsLocalOnlyFixed: 'Задачу не буде надіслано у Worksection. Змінити після створення не можна.',
+    wsSending: 'Надсилається у WS…',
+    wsAddSubtaskWs: 'Додати підзадачу у WS',
+    wsChecklistAsComment: 'Новий пункт піде у WS коментарем із чеклістом',
+    wsComplete: 'Завершити',
+    wsUnlink: 'Відвʼязати від WS',
+    wsUnlinkConfirm: 'Задача стане звичайною задачею Flowi й більше не синхронізуватиметься. У Worksection вона залишиться.',
+    wsDeletedBadge: 'Видалено у WS',
+    wsBulkSkipped: 'Задач з WS пропущено: {count}',
+    wsConflict: 'Конфлікт з WS',
+    wsConflictLocal: 'У Flowi: {value}',
+    wsConflictRemote: 'У WS: {value}',
+    ihStatus: 'Стан',
+    ihProject: 'Проєкт Flowi',
+    ihProjectAuthorNote: 'Автор записів хаба — власник обраного проєкту.',
+    ihWebhookUrl: 'URL webhook',
+    ihCopy: 'Копіювати',
+    ihApiKey: 'Новий ключ ihk_…',
+    ihRecentEvents: 'Останні події',
+    ihRejections: 'Відхилені запити',
+    ihOutbox: 'Черга',
+    ihRotate: 'Ротація секрету',
+    ihRotateHint: 'Скопіюйте новий секрет і вставте його в WebhookEndpoint хаба. Він показується лише один раз.',
+    ihRotateWindow: 'Обидва секрети діють до {date}',
+    ihRotateFinish: 'Завершити ротацію',
+    ihRotateCancel: 'Скасувати ротацію',
+    ihFromEnv: 'з env',
+    ihOldLinks: 'Звʼязків зі старим проєктом: {count}. Події для них не застосовуються.',
+    gcalSetupGuide: 'Інструкція з налаштування Google Calendar',
+    subtitle: 'Worksection, Google Calendar та IMtechHub в одному місці',
+    wsLabel: 'Назва підключення',
+    wsKeyHint: 'Ключ зберігається зашифрованим на сервері.',
+    wsReadOnlyCard: 'Підключенням керує власник облікового запису Worksection.',
+    wsMirroredProjects: 'Ваші проєкти з Worksection',
+    wsNoProjects: 'У Worksection немає доступних проєктів.',
+    wsCounts: 'Задач: {linked} · конфліктів: {conflicts} · у черзі: {pending} · помилок: {dead}',
+    wsPreview: 'Попередній перегляд',
+    wsPreviewTruncated: 'Показано перші 100.',
+    wsUnmatchedPeople: 'Не зіставлені люди: {names}',
+    wsPickProject: 'Оберіть проєкт, де ви власник',
+    wsNoOwnedProjects: 'Немає вільних проєктів, де ви власник.',
+    wsEnabledNotice: 'Проєкт увімкнено. Створено задач: {count}.',
+    wsDisableConfirm: 'Вимкнути синхронізацію проєкту? Задачі залишаться у Flowi.',
+    wsReconnect: 'Замінити ключ',
+    wsDisconnect: 'Відключити обліковий запис',
+    wsDisconnectConfirm: 'Синхронізацію всіх проєктів буде вимкнено. Задачі залишаться у Flowi.',
+    wsPersonNone: 'Не зіставлено',
+    wsOwnerNotMapped: 'Оберіть себе в списку людей, щоб увімкнути проєкти.',
+    wsConflictsTitle: 'Конфлікти',
+    wsConflictApply: 'Застосувати',
+    wsFieldTitle: 'Назва',
+    wsFieldDeadline: 'Дедлайн',
+    wsFieldPriority: 'Пріоритет',
+    wsFieldAssignee: 'Виконавець',
+    wsFieldStatus: 'Статус',
+    wsFieldExternalPriority: 'WS-пріоритет',
+    wsFieldWsLink: 'Посилання на WS',
+    wsChecklist: 'Чекліст Worksection',
+    wsChecklistPlaceholder: 'Новий пункт чекліста',
+    wsChecklistSent: 'Пункт надіслано коментарем у WS',
+    wsUnlinked: 'Задачу відвʼязано від WS',
+    wsCompleteHint: 'Задачу буде завершено і у Worksection.',
+    wsShortcut: 'Інтеграція Worksection',
+    wsCreateToWs: 'Задачу буде створено і у Worksection.',
+    wsCreateLocalForced: 'Задача лишиться лише у Flowi — ваш профіль не зіставлено з WS.',
+    wsMoveToWs: 'Перенесену задачу буде надіслано у Worksection, якщо її створено після підключення проєкту; давніші лишаються лише у Flowi.',
+    wsDeleteBlocked: 'Задачі з Worksection не видаляються з Flowi. Завершіть або відвʼяжіть її.',
+    wsStartLocked: 'Дату початку задачі з WS змінюйте у Worksection.',
+    ihUnavailable: 'Налаштування IMtechHub доступні учасникам налаштованого проєкту.',
+    ihConfigured: 'Налаштовано',
+    ihNotConfigured: 'Не налаштовано',
+    ihApiUrl: 'URL API хаба',
+    ihSave: 'Зберегти',
+    ihNextSecret: 'Новий секрет',
+    ihNone: 'Поки немає',
+    ihOutboxCounts: 'У черзі: {pending} · помилок: {dead}',
+    ihCopied: 'Скопійовано',
+    ihKeySet: 'Ключ збережено',
+  },
+  // ── end area: integrations-hub ──
   // ── area: watch-devices ──
   devicesTitle: 'Пристрої та сесії',
   devicesRow: 'Пристрої та сесії',
@@ -6151,6 +6671,127 @@ const uk: Translations = {
   timerNotifMore: '+{n} ще',
   timerNotifTitle: 'Таймер іде',
   // ── end area: watch-devices ──
+  // ── area: ux-heuristic-audit ──
+  uxDayActSessionSaved: 'Сесію змінено',
+  uxDayActSessionDeleted: 'Сесію видалено',
+  uxDayActRangeCleared: 'Проміжок очищено',
+  uxTasksDeleteTitle: 'Видалити завдання?',
+  uxTasksDeleteUndoHint: 'Одразу після видалення можна натиснути «Скасувати».',
+  uxTasksBulkDeleteBody: 'Буде видалено завдань: {n}.',
+  uxTasksSubtaskDeleted: 'Підзавдання видалено',
+  uxTasksScopeSwitched: 'Завдання поза обраним періодом — показано «{scope}»',
+  uxTasksMeetingDeleteRecurringBody: 'Це зустріч із серії. Видалити лише цю чи всю серію?',
+  uxTasksMeetingDeleteOnlyThis: 'Лише цю',
+  uxTasksMeetingDeleteSeries: 'Усю серію',
+  uxTasksTaskNotFound: 'Завдання не знайдено',
+  uxTasksTaskNotFoundHint: 'Його видалили або воно ще не синхронізувалось.',
+  uxTasksMoreCount: 'Ще {n}',
+  uxCalScopeEditTitle: 'Змінити повторювану зустріч',
+  uxCalScopeDeleteTitle: 'Видалити повторювану зустріч?',
+  uxCalScopeOnlyThis: 'Лише цю',
+  uxCalScopeAll: 'Усі в серії',
+  uxCalMeetingDeleted: 'Зустріч видалено',
+  uxCalOccurrenceDeleted: 'Зустріч серії видалено',
+  uxClientsArchivedMatches: 'В архіві знайдено: {n}',
+  uxClientDiscardTitle: 'Закрити без збереження?',
+  uxClientDiscardMsg: 'Незбережені зміни клієнта буде втрачено.',
+  uxNotesLineTaskHint: '«+» біля рядка створює з нього завдання',
+  uxFinNewTransaction: 'Нова операція',
+  uxFinPickCategory: 'Оберіть категорію',
+  uxFinEnterAmount: 'Введіть суму',
+  uxFinEnterReceived: 'Введіть зараховану суму',
+  uxFinPickTransferTarget: 'Оберіть рахунок, куди переказати',
+  uxFinSameAccounts: 'Рахунки мають відрізнятися',
+  uxFinDiscardTitle: 'Відкинути зміни?',
+  uxFinDiscardBody: 'Введені дані операції буде втрачено.',
+  uxFinKeepEditing: 'Продовжити редагування',
+  uxFinDraftRestored: 'Відновлено незбережену чернетку',
+  uxFinCategoryDeleted: 'Категорію «{name}» видалено',
+  uxFinAccountArchived: 'Рахунок «{name}» архівовано',
+  uxFinSelectOps: 'Вибрати операції',
+  uxFinSelectHint: 'Торкніться операцій, щоб вибрати',
+  uxFinBankDeposited: 'Поповнено: «{name}»',
+  uxFinBankWithdrawn: 'Знято: «{name}»',
+  uxFinBankOverBalance: 'Сума більша за залишок у скарбничці ({amount})',
+  uxFinSubRenewOnly: 'Лише продовжити',
+  uxFinSubRenewShort: 'Продовжити',
+  uxFinSubPayFromAccount: 'Сплатити з рахунку',
+  uxFinSubActionsHint: '«Лише продовжити» зсуне дату без операції; «Сплатити з рахунку» запише витрату',
+  uxFinSubAccountHint: 'З цього рахунку списує «Сплатити з рахунку». «Лише продовжити» баланс не змінює',
+  uxFinSubPaidToast: 'Оплату «{name}» записано',
+  uxHealthQuickAdded: 'додано',
+  uxHealthNoDataBody: '{source} не віддає даних за сьогодні. Якщо доступ вимкнено, увімкніть його в налаштуваннях.',
+  uxKeyboardDone: 'Готово',
+  uxTimeEntryDeleted: 'Запис видалено',
+  uxTimeEntryTrimmed: 'Запис обрізано',
+  uxTimeEntryMarkedNormal: 'Позначено як звичайний',
+  uxWorkoutLogTitle: 'Записати тренування',
+  uxWorkoutEditTitle: 'Редагувати тренування',
+  uxWorkoutType: 'Тип',
+  uxWorkoutDurationMin: 'Тривалість, хв',
+  uxWorkoutCaloriesKcal: 'Калорії, ккал',
+  uxWorkoutDeleteTitle: 'Видалити тренування?',
+  uxWorkoutEmptyHint: 'Запиши тренування вручну або почни з програми',
+  uxWorkoutProgramEmpty: 'Додай вправи в програму, щоб почати',
+  uxTrainDiscardTitle: 'Відкинути зміни?',
+  uxTrainDiscardMsg: 'Незбережені зміни програми буде втрачено.',
+  uxTrainProgramSaved: 'Програму збережено',
+  uxTrainExerciseEmptyPlaceholder: 'Назва нової вправи',
+  uxTrainExerciseEmptyHint: 'Бібліотека порожня — введіть назву, щоб створити першу вправу.',
+  uxTrainColorRed: 'червоний',
+  uxTrainColorOrange: 'помаранчевий',
+  uxTrainColorYellow: 'жовтий',
+  uxTrainColorGreen: 'зелений',
+  uxTrainColorBlue: 'блакитний',
+  uxTrainColorIndigo: 'індиго',
+  uxTrainColorViolet: 'фіолетовий',
+  uxTrainColorPink: 'рожевий',
+  tgUnitSec: 'с',
+  authEmailRequired: 'Введіть email',
+  authPasswordRequired: 'Введіть пароль',
+  uxAuthCodeSentTo: 'Код надіслано на {email}. Якщо листа немає, перевірте «Спам».',
+  uxAuthResendCode: 'Надіслати код ще раз',
+  uxAuthChangeEmail: 'Змінити email',
+  uxInviteNotNow: 'Не зараз',
+  uxDataClearTitle: 'Очистити дані на цьому пристрої?',
+  uxDataClearMsg: 'Записи буде видалено лише з цього пристрою. У workspace вони лишаються й повернуться з наступною синхронізацією. Акаунт і налаштування не зміняться.',
+  uxDataClearGuestMsg: 'Ви не ввійшли в акаунт, тож копії на сервері немає: записи буде видалено назавжди. Спочатку зробіть вивантаження.',
+  uxDataClearPendingMsg: '{count} змін ще не дійшли до сервера. Після очищення їх буде втрачено. Спочатку синхронізуйте або зробіть вивантаження.',
+  uxDataClearContinue: 'Продовжити',
+  uxDataClearConfirmTitle: 'Останнє підтвердження',
+  uxDataClearConfirmMsg: 'Очистити дані на цьому пристрої? Записи повернуться з workspace під час синхронізації.',
+  uxDataClearAction: 'Очистити пристрій',
+  uxDataClearDoneTitle: 'Готово',
+  uxDataClearDoneMsg: 'Дані на цьому пристрої очищено. Записи з workspace повернуться з наступною синхронізацією.',
+  uxDataClearDoneGuestMsg: 'Дані на цьому пристрої видалено. Акаунт і налаштування збережено.',
+  uxDataClearHint: 'Очищення стосується лише цього пристрою. Незасинхронізовані зміни буде втрачено, тож спочатку синхронізуйте або зробіть вивантаження.',
+  uxDataClearRow: 'Очистити дані на пристрої',
+  uxDataClearRowSub: 'Лише цей пристрій, дані workspace лишаються',
+  uxDataClearGuestRowSub: 'Видалити всі записи з цього пристрою без можливості відновлення',
+  uxSyncOtherRecords: 'Інші записи',
+  uxSyncUntitledRecord: 'Запис без назви',
+  uxSyncReleaseTitle: 'Прибрати зі списку?',
+  uxSyncReleaseMsg: 'Запис лишиться на цьому пристрої, але на сервер не поїде, доки ви його знову не зміните.',
+  uxSyncReleaseAction: 'Прибрати зі списку',
+  uxSyncDraftDeleteTitle: 'Видалити чернетку?',
+  uxSyncDraftDeleteMsg: 'Відновлений текст буде втрачено. Скопіюйте його, якщо він ще потрібен.',
+  uxSyncNeutralTitle: 'Обмін завершено',
+  uxSyncNeutralSummary: 'У черзі: {pending} · не прийнято: {rejected} · лише на пристрої: {local}',
+  uxUpdPendingHint: '{count} змін ще не синхронізовано. Поки застосунок не оновлено, вони лишаються лише на цьому пристрої. Збережіть їх у файл.',
+  uxUpdExportJson: 'Експорт даних (JSON)',
+  uxUpdExportSavedTitle: 'Готово',
+  uxUpdExportSavedMsg: 'Файл збережено у Documents.',
+  uxUpdExportFailed: 'Не вдалося експортувати дані.',
+  uxLogoutRejected: '{count} записів сервер не прийняв: після виходу їх буде втрачено.',
+  uxLogoutLocalOnly: '{count} записів є лише на цьому пристрої й ще не потрапили на сервер.',
+  uxLogoutTimers: 'Зараз іде таймерів: {count}. Після виходу їх буде зупинено без запису.',
+  uxLogoutOpenSync: 'Відкрити синхронізацію',
+  uxFbDiscardTitle: 'Закрити форму?',
+  uxFbDiscardMsg: 'Незбережений текст буде втрачено.',
+  uxFbKeepEditing: 'Продовжити редагування',
+  uxFbDiscard: 'Відкинути',
+  uxMenuApproveWeek: 'Затвердити',
+  // ── end area: ux-heuristic-audit ──
 };
 
 const en: Translations = {
@@ -8865,6 +9506,34 @@ const en: Translations = {
   todayPaneActivity: 'Day activity',
   todayPaneTracked: 'Tracked',
   todayPaneNoTracked: 'No time tracked yet today — start a task or meeting timer',
+  dayActEditTitle: 'Session',
+  dayActStart: 'Start',
+  dayActEnd: 'End',
+  dayActDateLabel: 'Date (YYYY-MM-DD)',
+  dayActTimeLabel: 'Time (HH:MM)',
+  dayActDuration: 'Duration',
+  dayActDelete: 'Delete session',
+  dayActDeleteConfirm: 'Delete this session? The time disappears from the chart and Time screens.',
+  dayActDeleteYes: 'Yes, delete',
+  dayActErrInvalid: 'Check the date and time',
+  dayActErrOrder: 'End must be after start',
+  dayActErrFuture: 'End cannot be in the future',
+  dayActErrSave: 'Could not save. Please try again.',
+  dayActRunningTitle: 'Timer running',
+  dayActRunningHint: 'A running session cannot be edited here — stop the timer first.',
+  dayActStopTimer: 'Stop timer',
+  dayActClear: 'Clear interval',
+  dayActClearHint: 'Removes tracked time in this interval of the day: sessions inside are deleted, those on the edges are trimmed.',
+  dayActClearFrom: 'From (HH:MM)',
+  dayActClearTo: 'To (HH:MM)',
+  dayActClearPreset8: 'until 08:00',
+  dayActClearPresetNow: 'until now',
+  dayActClearSummary: 'Sessions changed: {n}, removed {time}',
+  dayActClearNone: 'No finished sessions in this interval',
+  dayActClearErrRange: 'Interval start must be before its end',
+  dayActClearApply: 'Clear',
+  dayActBlockEditable: 'tap to edit',
+  dayActBlockRunning: 'timer running, stop it first',
   todayPaneNow: 'Now',
   todayPaneMeetings: 'Today\'s meetings',
   todayPaneNoMeetings: 'No meetings today',
@@ -9121,9 +9790,180 @@ const en: Translations = {
     integration_internal_error: 'Integration server error. Try again later.',
     generic: 'The integration action failed. Try again.',
     attention: 'Check the connection.',
+    ws_user_not_mapped: 'Your profile is not mapped to Worksection — contact the integration owner.',
+    ws_owner_not_mapped: 'Pick yourself in the Worksection people list to enable projects.',
+    ws_assignee_not_mapped: 'This assignee is not mapped to Worksection.',
+    ws_person_taken: 'This Flowi user is already mapped to another WS person.',
+    ws_project_already_bound: 'This project is already linked to another source.',
+    ws_parent_not_linked: 'The parent task is not linked to Worksection yet.',
+    ws_local_only_immutable: '“Flowi only” cannot be changed after creation.',
+    ws_comment_add_only: 'Comments on Worksection tasks can only be added.',
+    ws_create_ambiguous: 'Could not uniquely find the created task in WS. Check it in Worksection.',
+    ws_payload_too_large: 'The text is too long for the WS API.',
+    ws_webhook_unavailable: 'Instant updates unavailable — polling every 15 min.',
+    ws_webhook_failed: 'Could not register the webhook in Worksection.',
+    imtechhub_rotation_pending: 'Secret rotation is not finished yet.',
+    imtechhub_project_forbidden: 'Only the owner of both projects can change the project.',
+    ws_binding_project_fixed: 'It can be re-enabled only into the same Flowi project.',
+    ws_task_already_linked: 'This Worksection task is already linked to another Flowi task.',
+    access_lost: 'Google access was lost. Please reconnect the account.',
+    not_configured: 'The integration is not configured yet.',
+    ws_project_owner_required: 'You can bind only a project you own.',
+    sync_busy: 'Sync is already running. Try again in a minute.',
+    source_too_large: 'The Worksection project is too large to import.',
+    imtechhub_api_key_required: 'A new hub address needs its own ihk_ key.',
+    invalid_api_key: 'The hub key must start with ihk_.',
+    invalid_api_url: 'Use an https hub address without login or parameters.',
+    imtechhub_not_rotating: 'No secret rotation is in progress.',
+    not_ws_task: 'The task is not linked to Worksection.',
+    ws_mirror_account_personal: 'A Worksection account is connected without a project — enable projects separately on the Worksection card.',
+    use_worksection_projects: 'Worksection projects are enabled on the Worksection card under Integrations.',
+    invalid_display: 'Invalid display settings — reload and try again.',
+    invalid_target: 'Choose where to bind: a new project or an existing Flowi project.',
+    unknown_ws_person: 'This person is no longer in Worksection — refresh the people list.',
+    not_ws_mirror: 'This connection is not a Worksection mirror.',
+    invalid_state: 'Unknown Worksection queue filter.',
+    outbox_delivered: 'Already delivered to Worksection.',
+    invalid_people: 'Invalid people mapping — refresh the list and try again.',
+    unknown_project: 'Project not found.',
+    forbidden: 'You don’t have permission for this action.',
+    not_found: 'Not found — it may have been deleted.',
+    gone: 'The item was deleted in the external service.',
+    remote_conflict: 'The external service rejected the change due to a conflict — try again.',
+    response_too_large: 'The external service response is too large.',
+    pagination_incomplete: 'Could not read the full list from the external service — will retry later.',
+    invalid_outbox_op: 'Unknown queue operation — contact support.',
   },
   integrationForm: { connectionLabel: 'Connection name', connectionLabelPlaceholder: 'For example, product team' },
   // ── end area: integrations-errors ──
+  // ── area: integrations-hub (worksection-2way §13) ──
+  integrationsHub: {
+    title: 'Integrations',
+    cardWorksection: 'Worksection',
+    cardGoogle: 'Google Calendar',
+    cardImtechhub: 'IMtechHub',
+    otherServices: 'Other services',
+    wsKeyHost: 'Worksection address',
+    wsKeyKey: 'Admin API key',
+    wsConnect: 'Connect',
+    wsConnectOwn: 'Connect your own Worksection account',
+    wsReenableFixed: 'Re-enabling goes into the same Flowi project: {name}',
+    wsProjects: 'Worksection projects',
+    wsEnable: 'Enable',
+    wsDisable: 'Disable',
+    wsTargetNew: 'New project (name from WS)',
+    wsTargetExisting: 'Existing project',
+    wsPreviewCount: 'Tasks to import: {count}',
+    wsLocalTasksKept: '{count} local tasks stay in Flowi only',
+    wsConfirm: 'Confirm',
+    wsPeople: 'People',
+    wsPeopleAuto: 'auto',
+    wsPeopleManual: 'manual',
+    wsPeopleUnmatched: 'not found',
+    wsPeopleRefresh: 'Refresh people',
+    wsDisplay: 'Display',
+    wsFilterAll: 'All tasks',
+    wsFilterMine: 'Only mine',
+    wsDefaultView: 'Default view',
+    wsViewList: 'List',
+    wsViewKanban: 'Board',
+    wsViewTimeline: 'Timeline',
+    wsShowInTasks: 'Show in Tasks',
+    wsShowInHome: 'Show on Home',
+    wsShowInCalendar: 'Show in Calendar',
+    wsCardFields: 'Card fields',
+    wsWebhookActive: 'Instant updates on',
+    wsWebhookUnavailable: 'Instant updates unavailable — syncing every 15 min',
+    wsWebhookFailed: 'Could not enable instant updates — syncing every 15 min',
+    wsOutboxDead: 'Not sent to WS',
+    wsRetry: 'Retry',
+    wsBadge: 'WS',
+    wsOpenInWs: 'Open in WS',
+    wsLockedHint: 'Edited in Worksection',
+    wsTimeLocalHint: 'Time is Flowi-only',
+    wsPriorityRaw: 'WS: {value}',
+    wsReadOnlyUnmapped: 'View only — profile not mapped to WS',
+    wsLocalOnly: 'Flowi only',
+    wsLocalOnlyFixed: 'The task will not be sent to Worksection. Cannot be changed after creation.',
+    wsSending: 'Sending to WS…',
+    wsAddSubtaskWs: 'Add subtask in WS',
+    wsChecklistAsComment: 'The new item goes to WS as a checklist comment',
+    wsComplete: 'Complete',
+    wsUnlink: 'Unlink from WS',
+    wsUnlinkConfirm: 'The task becomes a regular Flowi task and stops syncing. It stays in Worksection.',
+    wsDeletedBadge: 'Deleted in WS',
+    wsBulkSkipped: 'WS tasks skipped: {count}',
+    wsConflict: 'Conflict with WS',
+    wsConflictLocal: 'In Flowi: {value}',
+    wsConflictRemote: 'In WS: {value}',
+    ihStatus: 'Status',
+    ihProject: 'Flowi project',
+    ihProjectAuthorNote: 'Hub records are authored by the owner of the chosen project.',
+    ihWebhookUrl: 'Webhook URL',
+    ihCopy: 'Copy',
+    ihApiKey: 'New ihk_… key',
+    ihRecentEvents: 'Recent events',
+    ihRejections: 'Rejected requests',
+    ihOutbox: 'Queue',
+    ihRotate: 'Rotate secret',
+    ihRotateHint: 'Copy the new secret and paste it into the hub WebhookEndpoint. It is shown only once.',
+    ihRotateWindow: 'Both secrets are valid until {date}',
+    ihRotateFinish: 'Finish rotation',
+    ihRotateCancel: 'Cancel rotation',
+    ihFromEnv: 'from env',
+    ihOldLinks: 'Links to the previous project: {count}. Their events are not applied.',
+    gcalSetupGuide: 'Google Calendar setup guide',
+    subtitle: 'Worksection, Google Calendar and IMtechHub in one place',
+    wsLabel: 'Connection name',
+    wsKeyHint: 'The key is stored encrypted on the server.',
+    wsReadOnlyCard: 'The Worksection account owner manages this connection.',
+    wsMirroredProjects: 'Your Worksection projects',
+    wsNoProjects: 'No Worksection projects available.',
+    wsCounts: 'Tasks: {linked} · conflicts: {conflicts} · queued: {pending} · failed: {dead}',
+    wsPreview: 'Preview',
+    wsPreviewTruncated: 'Showing the first 100.',
+    wsUnmatchedPeople: 'Unmapped people: {names}',
+    wsPickProject: 'Choose a project you own',
+    wsNoOwnedProjects: 'No unbound projects you own.',
+    wsEnabledNotice: 'Project enabled. Tasks created: {count}.',
+    wsDisableConfirm: 'Disable syncing this project? Tasks stay in Flowi.',
+    wsReconnect: 'Replace key',
+    wsDisconnect: 'Disconnect account',
+    wsDisconnectConfirm: 'Syncing of all projects will stop. Tasks stay in Flowi.',
+    wsPersonNone: 'Not mapped',
+    wsOwnerNotMapped: 'Pick yourself in the people list to enable projects.',
+    wsConflictsTitle: 'Conflicts',
+    wsConflictApply: 'Apply',
+    wsFieldTitle: 'Title',
+    wsFieldDeadline: 'Deadline',
+    wsFieldPriority: 'Priority',
+    wsFieldAssignee: 'Assignee',
+    wsFieldStatus: 'Status',
+    wsFieldExternalPriority: 'WS priority',
+    wsFieldWsLink: 'WS link',
+    wsChecklist: 'Worksection checklist',
+    wsChecklistPlaceholder: 'New checklist item',
+    wsChecklistSent: 'Item sent to WS as a comment',
+    wsUnlinked: 'Task unlinked from WS',
+    wsCompleteHint: 'The task will be completed in Worksection too.',
+    wsShortcut: 'Worksection integration',
+    wsCreateToWs: 'The task will also be created in Worksection.',
+    wsCreateLocalForced: 'The task stays in Flowi only — your profile is not mapped to WS.',
+    wsMoveToWs: 'The moved task is sent to Worksection if it was created after the project was connected; older tasks stay in Flowi only.',
+    wsDeleteBlocked: 'Worksection tasks can’t be deleted from Flowi. Complete or unlink it.',
+    wsStartLocked: 'Change the start date of a WS task in Worksection.',
+    ihUnavailable: 'IMtechHub settings are available to members of the configured project.',
+    ihConfigured: 'Configured',
+    ihNotConfigured: 'Not configured',
+    ihApiUrl: 'Hub API URL',
+    ihSave: 'Save',
+    ihNextSecret: 'New secret',
+    ihNone: 'Nothing yet',
+    ihOutboxCounts: 'Queued: {pending} · failed: {dead}',
+    ihCopied: 'Copied',
+    ihKeySet: 'Key saved',
+  },
+  // ── end area: integrations-hub ──
   // ── area: watch-devices ──
   devicesTitle: 'Devices & sessions',
   devicesRow: 'Devices & sessions',
@@ -9154,6 +9994,127 @@ const en: Translations = {
   timerNotifMore: '+{n} more',
   timerNotifTitle: 'Timer running',
   // ── end area: watch-devices ──
+  // ── area: ux-heuristic-audit ──
+  uxDayActSessionSaved: 'Session updated',
+  uxDayActSessionDeleted: 'Session deleted',
+  uxDayActRangeCleared: 'Interval cleared',
+  uxTasksDeleteTitle: 'Delete tasks?',
+  uxTasksDeleteUndoHint: 'You can tap Undo right after deleting.',
+  uxTasksBulkDeleteBody: '{n} tasks will be deleted.',
+  uxTasksSubtaskDeleted: 'Subtask deleted',
+  uxTasksScopeSwitched: 'The task is outside the selected period — showing “{scope}”',
+  uxTasksMeetingDeleteRecurringBody: 'This meeting is part of a series. Delete only this one or the whole series?',
+  uxTasksMeetingDeleteOnlyThis: 'Only this one',
+  uxTasksMeetingDeleteSeries: 'Whole series',
+  uxTasksTaskNotFound: 'Task not found',
+  uxTasksTaskNotFoundHint: 'It was deleted or has not synced yet.',
+  uxTasksMoreCount: '{n} more',
+  uxCalScopeEditTitle: 'Edit recurring meeting',
+  uxCalScopeDeleteTitle: 'Delete recurring meeting?',
+  uxCalScopeOnlyThis: 'Only this one',
+  uxCalScopeAll: 'All in the series',
+  uxCalMeetingDeleted: 'Meeting deleted',
+  uxCalOccurrenceDeleted: 'Occurrence deleted',
+  uxClientsArchivedMatches: 'Found in archive: {n}',
+  uxClientDiscardTitle: 'Close without saving?',
+  uxClientDiscardMsg: 'Unsaved client changes will be lost.',
+  uxNotesLineTaskHint: 'Tap «+» next to a line to turn it into a task',
+  uxFinNewTransaction: 'New transaction',
+  uxFinPickCategory: 'Choose a category',
+  uxFinEnterAmount: 'Enter an amount',
+  uxFinEnterReceived: 'Enter the amount received',
+  uxFinPickTransferTarget: 'Choose the account to transfer to',
+  uxFinSameAccounts: 'Choose two different accounts',
+  uxFinDiscardTitle: 'Discard changes?',
+  uxFinDiscardBody: 'What you entered for this transaction will be lost.',
+  uxFinKeepEditing: 'Keep editing',
+  uxFinDraftRestored: 'Unsaved draft restored',
+  uxFinCategoryDeleted: 'Category “{name}” deleted',
+  uxFinAccountArchived: 'Account “{name}” archived',
+  uxFinSelectOps: 'Select transactions',
+  uxFinSelectHint: 'Tap transactions to select them',
+  uxFinBankDeposited: 'Added to “{name}”',
+  uxFinBankWithdrawn: 'Withdrawn from “{name}”',
+  uxFinBankOverBalance: 'This is more than the piggy bank holds ({amount})',
+  uxFinSubRenewOnly: 'Just renew',
+  uxFinSubRenewShort: 'Renew',
+  uxFinSubPayFromAccount: 'Pay from account',
+  uxFinSubActionsHint: '“Just renew” moves the date with no transaction; “Pay from account” records an expense',
+  uxFinSubAccountHint: '“Pay from account” charges this account. “Just renew” doesn’t change the balance',
+  uxFinSubPaidToast: 'Payment for “{name}” recorded',
+  uxHealthQuickAdded: 'added',
+  uxHealthNoDataBody: '{source} returned no data for today. If access is turned off, turn it on in Settings.',
+  uxKeyboardDone: 'Done',
+  uxTimeEntryDeleted: 'Entry deleted',
+  uxTimeEntryTrimmed: 'Entry trimmed',
+  uxTimeEntryMarkedNormal: 'Marked as normal',
+  uxWorkoutLogTitle: 'Log workout',
+  uxWorkoutEditTitle: 'Edit workout',
+  uxWorkoutType: 'Type',
+  uxWorkoutDurationMin: 'Duration, min',
+  uxWorkoutCaloriesKcal: 'Calories, kcal',
+  uxWorkoutDeleteTitle: 'Delete workout?',
+  uxWorkoutEmptyHint: 'Log a workout manually or start from a program',
+  uxWorkoutProgramEmpty: 'Add exercises to the program to start',
+  uxTrainDiscardTitle: 'Discard changes?',
+  uxTrainDiscardMsg: 'Unsaved program changes will be lost.',
+  uxTrainProgramSaved: 'Program saved',
+  uxTrainExerciseEmptyPlaceholder: 'New exercise name',
+  uxTrainExerciseEmptyHint: 'The library is empty. Type a name to create your first exercise.',
+  uxTrainColorRed: 'red',
+  uxTrainColorOrange: 'orange',
+  uxTrainColorYellow: 'yellow',
+  uxTrainColorGreen: 'green',
+  uxTrainColorBlue: 'blue',
+  uxTrainColorIndigo: 'indigo',
+  uxTrainColorViolet: 'violet',
+  uxTrainColorPink: 'pink',
+  tgUnitSec: 's',
+  authEmailRequired: 'Enter your email',
+  authPasswordRequired: 'Enter your password',
+  uxAuthCodeSentTo: 'We sent a code to {email}. If you don’t see it, check Spam.',
+  uxAuthResendCode: 'Resend code',
+  uxAuthChangeEmail: 'Change email',
+  uxInviteNotNow: 'Not now',
+  uxDataClearTitle: 'Clear data on this device?',
+  uxDataClearMsg: 'Records will be removed from this device only. They stay in the workspace and will come back with the next sync. Your account and settings stay as they are.',
+  uxDataClearGuestMsg: 'You’re not signed in, so there’s no copy on the server: records will be deleted permanently. Export your data first.',
+  uxDataClearPendingMsg: '{count} changes haven’t reached the server yet. Clearing will lose them. Sync or export first.',
+  uxDataClearContinue: 'Continue',
+  uxDataClearConfirmTitle: 'Final confirmation',
+  uxDataClearConfirmMsg: 'Clear data on this device? Records will come back from the workspace when it syncs.',
+  uxDataClearAction: 'Clear device',
+  uxDataClearDoneTitle: 'Done',
+  uxDataClearDoneMsg: 'Data on this device has been cleared. Workspace records will come back with the next sync.',
+  uxDataClearDoneGuestMsg: 'Data on this device has been deleted. Account and settings were kept.',
+  uxDataClearHint: 'Clearing affects this device only. Unsynced changes will be lost, so sync or export first.',
+  uxDataClearRow: 'Clear data on this device',
+  uxDataClearRowSub: 'This device only; workspace data stays',
+  uxDataClearGuestRowSub: 'Delete all records from this device permanently',
+  uxSyncOtherRecords: 'Other records',
+  uxSyncUntitledRecord: 'Untitled record',
+  uxSyncReleaseTitle: 'Remove from the list?',
+  uxSyncReleaseMsg: 'The record stays on this device but won’t be sent to the server until you edit it again.',
+  uxSyncReleaseAction: 'Remove from list',
+  uxSyncDraftDeleteTitle: 'Delete draft?',
+  uxSyncDraftDeleteMsg: 'The recovered text will be lost. Copy it first if you still need it.',
+  uxSyncNeutralTitle: 'Sync finished',
+  uxSyncNeutralSummary: 'Queued: {pending} · rejected: {rejected} · on this device only: {local}',
+  uxUpdPendingHint: '{count} changes haven’t synced yet. Until you update the app they stay on this device only. Save them to a file.',
+  uxUpdExportJson: 'Export data (JSON)',
+  uxUpdExportSavedTitle: 'Done',
+  uxUpdExportSavedMsg: 'The file was saved to Documents.',
+  uxUpdExportFailed: 'Couldn’t export the data.',
+  uxLogoutRejected: '{count} records were rejected by the server and will be lost when you sign out.',
+  uxLogoutLocalOnly: '{count} records exist only on this device and haven’t reached the server.',
+  uxLogoutTimers: 'Timers running: {count}. Signing out stops them without saving.',
+  uxLogoutOpenSync: 'Open sync',
+  uxFbDiscardTitle: 'Close the form?',
+  uxFbDiscardMsg: 'Unsaved text will be lost.',
+  uxFbKeepEditing: 'Keep editing',
+  uxFbDiscard: 'Discard',
+  uxMenuApproveWeek: 'Approve',
+  // ── end area: ux-heuristic-audit ──
 };
 
 export const allTranslations: Record<Lang, Translations> = { uk, en };

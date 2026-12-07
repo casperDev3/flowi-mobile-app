@@ -6,8 +6,8 @@
  * зберігає саме — правку застосовує екран (той самий шлях, що й інші правки
  * задачі: історія, синк, права).
  */
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActionSheetIOS, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { CalendarGrid } from '@/components/tasks/CalendarGrid';
 import { PriorityPicker } from '@/components/tasks/PriorityPicker';
@@ -416,6 +416,25 @@ export function DeadlineField({ variant, icon = 'flag', label, value, onChange, 
     setEditingTime(false); setHours(''); setMins('');
     if (dayKey && time) emit(buildDeadline(dayKey, null));
   };
+  /**
+   * «Готово» і закриття тапом по тлу: набраний, але не застосований час не
+   * має губитись (DEADLINE-DONE). Повертає false, якщо час нерозбірний —
+   * тоді «Готово» лишає аркуш відкритим, щоб людина виправила поля.
+   */
+  const commitPendingTime = (): boolean => {
+    if (!editingTime || !dayKey) return true;
+    if (!hours.trim() && !mins.trim()) {
+      if (time) emit(buildDeadline(dayKey, null));
+      return true;
+    }
+    const hhmm = parseDeadlineTime(hours, mins);
+    if (!hhmm) return false;
+    if (hhmm !== time) emit(buildDeadline(dayKey, hhmm));
+    return true;
+  };
+  const done = () => { if (commitPendingTime()) setOpen(false); };
+  // Тло: валідний час застосовуємо, нерозбірний — просто відкидаємо.
+  const closeFromBackdrop = () => { commitPendingTime(); setOpen(false); };
   const applyTime = () => {
     if (!dayKey) return;
     // Порожні години = «без часу». Нерозбірний час (C3: «25», «9 : 05», «-1»)
@@ -444,10 +463,16 @@ export function DeadlineField({ variant, icon = 'flag', label, value, onChange, 
       <PropertySheet
         visible={open}
         title={label}
-        onClose={() => setOpen(false)}
+        onClose={closeFromBackdrop}
         colors={c}
         isDark={isDark}
-        footer={deadline ? <SheetButtons colors={c} secondary={{ label: tr.cardClearDate, onPress: clear, destructive: true }} /> : undefined}>
+        footer={(
+          <SheetButtons
+            colors={c}
+            secondary={deadline ? { label: tr.cardClearDate, onPress: clear, destructive: true } : undefined}
+            primary={{ label: tr.cardDone, onPress: done }}
+          />
+        )}>
         <View style={st.presetRow}>
           {presets.map(p => {
             const day = addDays(today, p.days);
@@ -516,6 +541,115 @@ export function DeadlineField({ variant, icon = 'flag', label, value, onChange, 
       </PropertySheet>
     </>
   );
+}
+
+// ─── Список дій (замість Alert з довгим переліком кнопок) ───────────────────
+
+export interface SheetOption {
+  label: string;
+  onPress: () => void;
+  destructive?: boolean;
+  /** Колір-крапка рядка (колонка статусу). */
+  color?: string;
+}
+
+export interface OptionSheetRequest {
+  title: string;
+  message?: string;
+  options: SheetOption[];
+  /** Підпис кнопки «Скасувати» (за замовч. tr.cancel). */
+  cancelLabel?: string;
+  onCancel?: () => void;
+}
+
+/**
+ * Вибір одного з N варіантів (ST-ANDROID-08). Android-овий Alert показує не
+ * більше трьох кнопок — решта колонок дошки, статусів чи дій над підзавданням
+ * просто зникала. iOS — системний ActionSheetIOS; решта платформ — той самий
+ * PropertySheet зі списком рядків, що й інші поля картки.
+ *
+ *   const sheet = useOptionSheet();
+ *   sheet.open({ title, options: [{ label, onPress }] });
+ *   // у JSX: {sheet.element}
+ */
+export function useOptionSheet(): { open: (req: OptionSheetRequest) => void; element: React.ReactElement | null } {
+  const { tr } = useI18n();
+  const { t, isDark } = useDS();
+  const [req, setReq] = useState<OptionSheetRequest | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+
+  const open = useCallback((next: OptionSheetRequest) => {
+    if (Platform.OS === 'ios') {
+      const labels = [...next.options.map(o => o.label), next.cancelLabel ?? tr.cancel];
+      const cancelButtonIndex = labels.length - 1;
+      const destructive = next.options.map((o, i) => (o.destructive ? i : -1)).filter(i => i >= 0);
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title: next.title,
+          message: next.message,
+          options: labels,
+          cancelButtonIndex,
+          destructiveButtonIndex: destructive.length ? destructive : undefined,
+        },
+        index => {
+          if (index === cancelButtonIndex || index < 0 || index >= next.options.length) next.onCancel?.();
+          else next.options[index].onPress();
+        },
+      );
+      return;
+    }
+    setReq(next);
+  }, [tr.cancel]);
+
+  const colors: CardColors = useMemo(() => ({
+    text: t.text.primary,
+    sub: t.text.secondary,
+    border: t.border.hairline,
+    dim: glassOf(t).surfaceSubtle,
+    accent: t.action.primary,
+    sheet: glassOf(t).sheet,
+  }), [t]);
+
+  const cancel = () => {
+    const current = req;
+    setReq(null);
+    current?.onCancel?.();
+  };
+  // Дію виконуємо, коли аркуш уже зник: вона може відкрити наступний аркуш,
+  // а два аркуші в одному тіку лишають невидимий шар (NEW-02).
+  const pick = (option: SheetOption) => {
+    setReq(null);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(option.onPress, 300);
+  };
+
+  const element = Platform.OS === 'ios' ? null : (
+    <PropertySheet
+      visible={!!req}
+      title={req?.title ?? ''}
+      onClose={cancel}
+      colors={colors}
+      isDark={isDark}
+      footer={<SheetButtons colors={colors} secondary={{ label: req?.cancelLabel ?? tr.cancel, onPress: cancel }} />}>
+      {req?.message ? (
+        <Text style={{ color: colors.sub, fontSize: 13, lineHeight: 18, fontFamily: fontFamily.regular, marginBottom: 12 }}>{req.message}</Text>
+      ) : null}
+      <View style={{ gap: 8 }}>
+        {(req?.options ?? []).map((option, i) => (
+          <OptionRow
+            key={`${i}:${option.label}`}
+            label={option.label}
+            active={false}
+            color={option.destructive ? t.status.danger : option.color}
+            onPress={() => pick(option)}
+            colors={colors}
+          />
+        ))}
+      </View>
+    </PropertySheet>
+  );
+  return { open, element };
 }
 
 // ─── Пріоритет ───────────────────────────────────────────────────────────────

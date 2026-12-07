@@ -63,6 +63,136 @@
               "scheme": "https",
               "host": "app.flowi.com.ua",
               "pathPrefix": "/app/"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/admin"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/admin-workspace/"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/agent"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/banks"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/budget"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/calendar"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/clients"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/containers"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/finance"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/health"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/ideas"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/inbox"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/integrations"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/invites"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/meetings"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/menu"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/notes"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/notifications"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/p/"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/prevention"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/projects"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/settings"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/tasks"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/time"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/training"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
+              "pathPrefix": "/workouts"
             }
           ],
           "category": [

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text,
+  Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -54,7 +54,10 @@ export default function CheckupsScreen() {
   const [date, setDate] = useState(localDateKey(new Date()));
   const [result, setResult] = useState('');
   const [nextDate, setNextDate] = useState('');
-  const canCreate = title.trim().length > 0;
+  // ST-HLTH-CHK-01: нерозбірна дата більше не «мовчки» блокує збереження — видно помилку, кнопка неактивна.
+  const dateInvalid = !localDateInputToIso(date);
+  const nextDateInvalid = nextDate.trim().length > 0 && !localDateInputToIso(nextDate);
+  const canCreate = title.trim().length > 0 && !dateInvalid && !nextDateInvalid;
 
   useEffect(() => {
     loadDataResult<Checkup[]>(CHECKUPS_KEY, []).then(r => {
@@ -99,10 +102,18 @@ export default function CheckupsScreen() {
 
   // Колбек мусить бути стабільним і приймати елемент аргументом — інакше
   // нова стрілка на кожен ререндер зводить React.memo картки нанівець.
-  const remove = useCallback(async (item: Checkup) => {
+  const removeNow = useCallback(async (item: Checkup) => {
     await cancelById(item.notifId);
     setItems(p => p.filter(x => x.id !== item.id));
   }, []);
+
+  // ST-HLTH-CHK-01: видалення — лише після підтвердження.
+  const remove = useCallback((item: Checkup) => {
+    Alert.alert(tr.deletePermanently, item.title, [
+      { text: tr.cancel, style: 'cancel' },
+      { text: tr.delete, style: 'destructive', onPress: () => { void removeNow(item); } },
+    ]);
+  }, [removeNow, tr]);
 
   const keyExtractor = useCallback((item: Checkup) => item.id, []);
   const renderItem = useCallback(({ item }: { item: Checkup }) => (
@@ -168,8 +179,10 @@ export default function CheckupsScreen() {
                     options={[{ key: 'analysis', label: tr.kindAnalysis }, { key: 'visit', label: tr.kindVisit }, { key: 'procedure', label: tr.kindProcedure }]} />
                   <Field label={tr.title} value={title} onChange={setTitle} placeholder="Загальний аналіз крові" autoFocus c={c} />
                   <Field label={tr.date} value={date} onChange={setDate} placeholder="2026-06-29" c={c} />
+                  {dateInvalid ? <Text style={{ color: k.status.danger, fontSize: 12, marginTop: 4 }} accessibilityLiveRegion="polite">{tr.invalidDateInput}</Text> : null}
                   <Field label={tr.result} value={result} onChange={setResult} placeholder="Гемоглобін 145 г/л" multiline c={c} />
                   <Field label={`${tr.nextDate} (${tr.upcoming.toLowerCase()})`} value={nextDate} onChange={setNextDate} placeholder="2026-12-29" c={c} />
+                  {nextDateInvalid ? <Text style={{ color: k.status.danger, fontSize: 12, marginTop: 4 }} accessibilityLiveRegion="polite">{tr.invalidDateInput}</Text> : null}
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 20 }}>
                     <TouchableOpacity onPress={() => setAdd(false)} style={[s.btn, { ...gs.subtle, flex: 1 }]}>
                       <Text style={{ color: k.action.secondaryText, fontFamily: fontFamily.semibold }}>{tr.cancel}</Text>

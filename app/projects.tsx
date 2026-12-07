@@ -65,8 +65,11 @@ import { useResponsive, useScreenWidth } from '@/hooks/use-responsive';
 import { ProjectAnalytics } from '@/components/projects/ProjectAnalytics';
 import { PortfolioKpi } from '@/components/projects/PortfolioKpi';
 import { ProjectTimeline } from '@/components/projects/ProjectTimeline';
+import { WsProjectBadge } from '@/components/tasks/WsTaskBadge';
 import { useTimerContext } from '@/store/timer-context';
-import { mergeTaskStatusColumns, seedProjectStatusColumns, type TaskStatusColumn } from '@/utils/taskStatuses';
+import {
+  boardColumnForTask, mergeTaskStatusColumns, orderColumnsForList, personalStatusIdFor, seedProjectStatusColumns, type TaskStatusColumn,
+} from '@/utils/taskStatuses';
 import { hasPendingProjectOutbox, queueProjectDeletion, syncAllMyProjects } from '@/store/project-sync';
 import { uuidV4 } from '@/utils/uuid';
 import { useSheetSurface } from '@/hooks/use-content-width';
@@ -383,6 +386,8 @@ export const ProjectCard = React.memo(function ProjectCard({
               {stats.empty ? tr.projectNoTasks : `${tr.projectTasks}: ${stats.total}`}
             </Text>
           </View>
+          {/* worksection-2way §M2: бейдж «WS» — ярлик на інтеграцію проєкту. */}
+          <WsProjectBadge projectId={project.id} />
           {canManage ? (
             <>
               <TouchableOpacity
@@ -665,11 +670,43 @@ export default function ProjectsScreen() {
   const minute = Math.floor(Date.now() / 60_000);
   const now = useMemo(() => new Date(minute * 60_000), [minute]);
 
+  // Колонка задачі проєкту — ТИМ САМИМ правилом, що й дошка/список
+  // проєкту (boardColumnForTask над колонками проєкту, легасі-проєкт — над
+  // особистими). Інакше задача «У процесі» на дошці рахувалась тут як
+  // «До роботи»: чужий/особистий id колонки не впізнавався (NAT-IPAD-PROJ-08).
+  const boardTasks = useMemo(() => {
+    const boards = new Map<string, TaskStatusColumn[]>();
+    const boardFor = (projectId: string) => {
+      let board = boards.get(projectId);
+      if (!board) {
+        const scoped = mergeTaskStatusColumns(statusColumns, projectId);
+        board = orderColumnsForList(scoped.length ? scoped : mergeTaskStatusColumns(statusColumns));
+        boards.set(projectId, board);
+      }
+      return board;
+    };
+    return tasks.map(task => {
+      if (!task.projectId) return task;
+      const column = boardColumnForTask(task as Parameters<typeof boardColumnForTask>[0], boardFor(task.projectId), statusColumns);
+      return column && column.id !== task.kanbanColumnId ? { ...task, kanbanColumnId: column.id } : task;
+    });
+  }, [tasks, statusColumns]);
+  // Аналітика ділить портфель за ОСОБИСТИМИ колонками (columns нижче), тож
+  // колонку проєкту зводимо до її особистого еквівалента.
+  const analyticsTasks = useMemo(
+    () => boardTasks.map(task => {
+      if (!task.projectId || !task.kanbanColumnId) return task;
+      const personalId = personalStatusIdFor(task.kanbanColumnId, statusColumns);
+      return personalId === task.kanbanColumnId ? task : { ...task, kanbanColumnId: personalId };
+    }),
+    [boardTasks, statusColumns],
+  );
+
   // Лічильники всіх карток — ОДИН прохід по задачах на всю панель (§9.2).
   // Колонки — сирі збережені: проєктні st-<uuid> теж потрібні для типу етапу.
   const counters = useMemo(
-    () => projectCountersMap(projects, tasks, sprints, statusColumns, now),
-    [projects, tasks, sprints, statusColumns, now],
+    () => projectCountersMap(projects, boardTasks, sprints, statusColumns, now),
+    [projects, boardTasks, sprints, statusColumns, now],
   );
 
   // Поточний спринт картки — лише для проєктів з увімкненим модулем «Спринти».
@@ -700,8 +737,8 @@ export default function ProjectsScreen() {
 
   // KPI портфеля — по тому самому видимому набору, сумою тих самих лічильників.
   const kpi = useMemo(
-    () => portfolioKpi(analyticsProjects, tasks, sprints, statusColumns, now, counters),
-    [analyticsProjects, tasks, sprints, statusColumns, now, counters],
+    () => portfolioKpi(analyticsProjects, boardTasks, sprints, statusColumns, now, counters),
+    [analyticsProjects, boardTasks, sprints, statusColumns, now, counters],
   );
 
   const liveProjects = useMemo(() => projects.filter(p => !p.archivedAt), [projects]);
@@ -1330,7 +1367,7 @@ export default function ProjectsScreen() {
   const listFooter = (
     <ProjectAnalytics
       projects={analyticsProjects}
-      tasks={tasks}
+      tasks={analyticsTasks}
       columns={columns}
       scopeLabel={showArchived ? tr.archive : tr.projects}
       palette={analyticsPalette}

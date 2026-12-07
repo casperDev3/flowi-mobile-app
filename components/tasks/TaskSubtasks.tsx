@@ -7,14 +7,40 @@
  * робота зі списком. Коли підзавдань більше, знизу зʼявляється перехід
  * на окремий екран, де їх видно всі й можна впорядковувати.
  */
-import React from 'react';
-import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Keyboard, Linking, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View, findNodeHandle } from 'react-native';
 
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import type { Translations } from '@/store/translations';
 import { fontFamily, radius } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
 import { glassOf, glassRim } from '@/components/shared/dsTheme';
+
+/**
+ * Як доскролити прокрутку картки до поля «Додати підзавдання» (NAT-IPAD-PROJ-07).
+ *
+ * Картку малюють різні господарі (особистий екран Завдань, картка проєкту), і
+ * не кожен передає робочий `onFocusInput`. Екран, що знає свою прокрутку
+ * деталі, кладе сюди функцію (зазвичай
+ * `scrollRef.current?.scrollResponderScrollNativeHandleToKeyboard(node, …)`):
+ * тоді поле саме просить доскролити себе над клавіатурою, а під ним
+ * з'являється місце висотою з клавіатуру, щоб було куди гортати.
+ */
+export const SubtaskInputScrollContext = createContext<((node: number) => void) | null>(null);
+
+/** Висота клавіатури, поки вона видима (0 — схована). */
+function useKeyboardHeight(enabled: boolean): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (!enabled) return;
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const show = Keyboard.addListener(showEvt, e => setHeight(e.endCoordinates?.height ?? 0));
+    const hide = Keyboard.addListener(hideEvt, () => setHeight(0));
+    return () => { show.remove(); hide.remove(); };
+  }, [enabled]);
+  return height;
+}
 
 export interface Subtask {
   id: string;
@@ -49,16 +75,63 @@ export interface TaskSubtasksProps {
   colors: any;
   isDark: boolean;
   tr: Translations;
+  /**
+   * Задача дзеркала Worksection (worksection-2way §B4/§C3/§C4): чекліст лише
+   * для читання (замок, «Редагується у Worksection», «Відкрити в WS»);
+   * рядок додавання створює WS-коментар із `todo` (`onAdd` викликача), а
+   * «Додати підзадачу у WS» — окрема задача з `parentTaskId`.
+   * `canAdd=false` — людина не зіставлена з WS: додавати нічого не можна.
+   */
+  ws?: {
+    url: string | null;
+    checklist?: Subtask[];
+    canAdd: boolean;
+    onAddSubtaskWs?: () => void;
+  };
 }
 
 export function TaskSubtasks({
-  task, progressPercent, editingId, editingText, onChangeEditingText, onSaveEdit,
+  task: rawTask, progressPercent, editingId, editingText, onChangeEditingText, onSaveEdit,
   onToggle, onCopy, onShowActions, onOpenAll, newText, onChangeNewText, onAdd, onFocusInput,
-  colors: c, isDark, tr,
+  colors: c, isDark, tr, ws,
 }: TaskSubtasksProps) {
+  const locked = !!ws;
+  const hub = tr.integrationsHub;
+  // WS-чекліст (`externalChecklist`) — те, що зараз у Worksection; без нього —
+  // пункти, з якими задачу створено.
+  const task = ws?.checklist?.length ? { ...rawTask, subtasks: ws.checklist } : rawTask;
   const t = dsTokens(isDark);
+  const scrollToInput = useContext(SubtaskInputScrollContext);
+  const inputRef = useRef<TextInput>(null);
+  const [inputFocused, setInputFocused] = useState(false);
+  const keyboardHeight = useKeyboardHeight(!!scrollToInput);
+  const focusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (focusTimer.current) clearTimeout(focusTimer.current); }, []);
+  const onInputFocus = () => {
+    setInputFocused(true);
+    onFocusInput();
+    if (!scrollToInput) return;
+    // Після появи клавіатури: прокрутка вже знає її висоту, а місце під
+    // полем (spacer нижче) — уже є.
+    if (focusTimer.current) clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => {
+      const node = inputRef.current ? findNodeHandle(inputRef.current) : null;
+      if (node) scrollToInput(node);
+    }, 320);
+  };
   return (
     <View style={{ marginTop: 14, borderRadius: radius.nested, backgroundColor: glassOf(t).surfaceSubtle, padding: 16 }}>
+    {locked ? (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+        <IconSymbol name="lock.fill" size={12} color={c.sub} />
+        <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.medium, flex: 1 }}>{hub.wsChecklist} · {hub.wsLockedHint}</Text>
+        {ws?.url ? (
+          <TouchableOpacity accessibilityRole="link" onPress={() => { void Linking.openURL(ws.url!); }} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
+            <Text style={{ color: c.accent ?? c.text, fontSize: 12, fontFamily: fontFamily.semibold }}>{hub.wsOpenInWs}</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
+    ) : null}
 
     {task.subtasks.length > 0 && (
       <View style={{ marginBottom: 10 }}>
@@ -115,15 +188,16 @@ export function TaskSubtasks({
               <TouchableOpacity
                 key={sub.id}
                 activeOpacity={0.7}
-                onPress={() => onToggle(sub.id)}
-                onLongPress={() => onShowActions(sub, originalIdx)}
+                onPress={locked ? undefined : () => onToggle(sub.id)}
+                onLongPress={locked ? undefined : () => onShowActions(sub, originalIdx)}
+                disabled={locked}
                 delayLongPress={350}
                 // Рядок — чекбокс; вкладені «копіювати» й «…» VoiceOver не
                 // бачить (батько ковтає дітей), тому вони продубльовані діями.
                 accessibilityRole="checkbox"
                 accessibilityLabel={sub.title}
                 accessibilityState={{ checked: !!sub.done }}
-                accessibilityActions={[
+                accessibilityActions={locked ? [{ name: 'copy', label: tr.copySubtask }] : [
                   { name: 'copy', label: tr.copySubtask },
                   { name: 'actions', label: tr.a11ySubtaskActions },
                 ]}
@@ -144,9 +218,11 @@ export function TaskSubtasks({
                   style={{ marginRight: 14 }}>
                   <IconSymbol name="doc.on.doc" size={14} color={c.sub} />
                 </TouchableOpacity>
+                {locked ? null : (
                 <TouchableOpacity onPress={() => onShowActions(sub, originalIdx)} hitSlop={{ top: 8, bottom: 8, left: 6, right: 8 }} accessibilityRole="button" accessibilityLabel={`${tr.a11ySubtaskActions}: ${sub.title}`}>
                   <IconSymbol name="ellipsis" size={14} color={c.sub} />
                 </TouchableOpacity>
+                )}
               </TouchableOpacity>
             );
           })}
@@ -164,25 +240,45 @@ export function TaskSubtasks({
             </TouchableOpacity>
           )}
 
+          {locked && !ws?.canAdd ? null : (
           <View style={[st.addSubRow, { backgroundColor: glassOf(t).surface, ...glassRim(t, 'card') }]}>
             <IconSymbol name="plus" size={16} color={c.sub} />
             <TextInput
-              placeholder={tr.addSubtask}
-              accessibilityLabel={tr.addSubtask}
+              ref={inputRef}
+              placeholder={locked ? hub.wsChecklistPlaceholder : tr.addSubtask}
+              accessibilityLabel={locked ? hub.wsChecklistPlaceholder : tr.addSubtask}
               placeholderTextColor={t.text.muted}
               value={newText}
               onChangeText={onChangeNewText}
               onSubmitEditing={() => onAdd()}
               returnKeyType="done"
-              onFocus={() => onFocusInput()}
+              onFocus={onInputFocus}
+              onBlur={() => setInputFocused(false)}
               style={[st.subInput, { color: c.text, flex: 1, marginLeft: 8 }]}
             />
             {newText.trim() ? (
-              <TouchableOpacity onPress={() => onAdd()} accessibilityRole="button" accessibilityLabel={tr.addSubtask} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+              <TouchableOpacity onPress={() => onAdd()} accessibilityRole="button" accessibilityLabel={locked ? hub.wsChecklistPlaceholder : tr.addSubtask} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
                 <IconSymbol name="checkmark.circle.fill" size={20} color={c.text} />
               </TouchableOpacity>
             ) : null}
           </View>
+          )}
+          {locked && ws?.canAdd ? <Text style={{ color: c.sub, fontSize: 12 }}>{hub.wsChecklistAsComment}</Text> : null}
+          {locked && ws?.canAdd && ws.onAddSubtaskWs ? (
+            <TouchableOpacity
+              onPress={ws.onAddSubtaskWs}
+              // Назва підзадачі береться з поля вище — без неї дії немає.
+              disabled={!newText.trim()}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !newText.trim() }}
+              style={[st.viewAllBtn, { backgroundColor: glassOf(t).surfaceSubtle, ...glassRim(t, 'subtle'), opacity: newText.trim() ? 1 : 0.5 }]}>
+              <IconSymbol name="plus" size={14} color={c.text} />
+              <Text style={{ color: t.action.secondaryText, fontSize: 13, fontFamily: fontFamily.semibold, flex: 1, marginLeft: 8 }}>{hub.wsAddSubtaskWs}</Text>
+            </TouchableOpacity>
+          ) : null}
+          {/* Місце під полем на висоту клавіатури — інакше в кінці картки
+              гортати нема куди, і поле лишається під клавіатурою. */}
+          {scrollToInput && inputFocused && keyboardHeight > 0 ? <View style={{ height: keyboardHeight }} /> : null}
         </View>
       );
     })()}

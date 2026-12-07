@@ -26,6 +26,13 @@ export interface Comment {
   createdAt: string;
   updatedAt: string;
   editedAt?: string;
+  /**
+   * WS-дзеркало (worksection-2way §C3): пункти чекліста, що підуть у WS
+   * коментарем із `todo[]`. `body` тоді може бути порожнім.
+   */
+  todo?: string[];
+  /** Вхідний коментар з WS від незіставленої людини (`authorId` тоді null). */
+  externalAuthor?: { name: string; email?: string };
 }
 
 export const COMMENT_BODY_MAX_LENGTH = 10_000;
@@ -107,12 +114,34 @@ export function buildComment(params: {
   };
 }
 
-/** Чи може `userId` видалити цей коментар — контракт §4.1: автор завжди, власник проєкту — будь-чий. */
-export function canDeleteComment(comment: Comment, userId: string, isOwner: boolean): boolean {
+/** Чи може `userId` видалити цей коментар — контракт §4.1: автор завжди, власник проєкту — будь-чий.
+ * `appendOnly` — ціль є WS-задачею (worksection-2way §14): коментарі лише додаються. */
+export function canDeleteComment(comment: Comment, userId: string, isOwner: boolean, appendOnly = false): boolean {
+  if (appendOnly) return false;
   return comment.authorId === userId || isOwner;
 }
 
-/** Чи може `userId` редагувати цей коментар — контракт §4.1/§4.4: лише автор. */
-export function canEditComment(comment: Comment, userId: string): boolean {
+/** Чи може `userId` редагувати цей коментар — контракт §4.1/§4.4: лише автор. Не на WS-задачі. */
+export function canEditComment(comment: Comment, userId: string, appendOnly = false): boolean {
+  if (appendOnly) return false;
   return comment.authorId === userId;
+}
+
+/** Межі `todo` коментаря-чекліста (C3): до 50 пунктів по 500 символів. */
+export const COMMENT_TODO_MAX_ITEMS = 50;
+export const COMMENT_TODO_MAX_LENGTH = 500;
+
+/**
+ * Коментар-чекліст для WS-задачі (C3): порожній `body`, непорожній `todo`.
+ * Сам чекліст задачі не змінюється — пункт зʼявиться після наступного pull.
+ */
+export function buildTodoComment(params: {
+  projectId: string; targetId: string; authorId: string; items: string[]; now: string;
+}): Comment | null {
+  const todo = params.items.map(x => x.trim().slice(0, COMMENT_TODO_MAX_LENGTH)).filter(Boolean).slice(0, COMMENT_TODO_MAX_ITEMS);
+  if (!todo.length) return null;
+  return {
+    ...buildComment({ projectId: params.projectId, targetType: 'task', targetId: params.targetId, authorId: params.authorId, body: '', now: params.now }),
+    todo,
+  };
 }

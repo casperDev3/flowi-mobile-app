@@ -215,6 +215,7 @@ const MAPPING: Record<string, MaterialIconName> = {
   'exclamationmark.circle.fill': 'error',
   'info.circle.fill': 'info',
   'key.fill': 'key',
+  'lock.fill': 'lock',
   'link': 'link',
   'list.bullet.clipboard': 'assignment',
   'location.fill': 'location-on',

@@ -1,5 +1,5 @@
 import { Atlas } from '@/constants/atlas';
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -18,7 +18,9 @@ import { CommentsSection } from '@/components/shared/CommentsSection';
 import { LinkedNotesSection } from '@/components/notes/LinkedNotesSection';
 import { requestNoteCapture } from '@/store/note-capture';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import * as SafeArea from 'react-native-safe-area-context';
 import { useSheetSurface } from '@/hooks/use-content-width';
+import { useResponsive } from '@/hooks/use-responsive';
 import { fontFamily } from '@/constants/theme';
 import { dsTheme as dsTokens, glassOf, glassRimFor, glassRim } from '@/components/shared/dsTheme';
 import { OverlayMaterial } from '@/components/ds/OverlayMaterial';
@@ -87,8 +89,28 @@ const MONTHS_EN = ['January','February','March','April','May','June','July','Aug
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+/**
+ * Безпечна зона без вимоги провайдера: форма рендериться і в юніт-тестах без
+ * SafeAreaProvider, і з моками, що дають лише useSafeAreaInsets. Вибір — один
+ * раз на рівні модуля, тож порядок хуків між рендерами сталий.
+ */
+const ZERO_INSETS = { top: 0, bottom: 0, left: 0, right: 0 };
+const useSheetInsets: () => { top: number } = SafeArea.SafeAreaInsetsContext
+  ? () => useContext(SafeArea.SafeAreaInsetsContext) ?? ZERO_INSETS
+  : typeof SafeArea.useSafeAreaInsets === 'function' ? SafeArea.useSafeAreaInsets : () => ZERO_INSETS;
+
 function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Час нової зустрічі за замовчуванням — наступна кругла година (не пізніше
+ * 23:00). Порожній час зберігав зустріч на 00:00, далеко за видимим вікном
+ * дня (NAT-IPAD-CAL-05). «Без часу» людина й далі може обрати явно.
+ */
+function nextRoundHour(now: Date = new Date()): string {
+  const h = Math.min(now.getHours() + 1, 23);
+  return `${String(h).padStart(2, '0')}:00`;
 }
 
 // ─── Internal CalendarGrid ────────────────────────────────────────────────────
@@ -210,6 +232,8 @@ export function MeetingFormSheet({
   today.setHours(0, 0, 0, 0);
   const isUk = lang === "uk";
   const sheetSurface = useSheetSurface();
+  const insets = useSheetInsets();
+  const { isWide } = useResponsive();
 
   // DS v2: аркуш — surface.elevated, поля й чипи — surface.subtle без рамок,
   // вибраний чип — action.primary. Колір зустрічі (fColor) — лише як мітка.
@@ -260,7 +284,7 @@ export function MeetingFormSheet({
     setShowTimes(false);
     setCustomDur(!!m && !DUR_PRESETS.includes(m.durationMinutes));
     if (m) {
-      setFTitle(m.title); setFDate(m.date); setFTime(m.time);
+      setFTitle(m.title); setFDate(m.date); setFTime(m.time || (m.id ? '' : nextRoundHour()));
       setFDuration(m.durationMinutes); setFDurationText(String(m.durationMinutes));
       setFLocation(m.location ?? ''); setFLink(m.link ?? '');
       setFNotes(m.notes ?? ''); setFColor(m.color); setShowCal(false);
@@ -280,7 +304,7 @@ export function MeetingFormSheet({
       setRepeatUntilCalYear(untilD.getFullYear()); setRepeatUntilCalMonth(untilD.getMonth());
     } else {
       const defaultDate = presetDate ?? toDateStr(today);
-      setFTitle(''); setFDate(defaultDate); setFTime('');
+      setFTitle(''); setFDate(defaultDate); setFTime(nextRoundHour());
       setFDuration(60); setFDurationText('60');
       setFLocation(''); setFLink(''); setFNotes('');
       setFColor(MEETING_COLORS[0]); setShowCal(false);
@@ -363,8 +387,10 @@ export function MeetingFormSheet({
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <Pressable accessible={false} style={[s.overlay, { backgroundColor: t.surface.overlay }]} onPress={onClose}>
-          <Pressable onPress={e => e.stopPropagation()} style={s.wrapper} accessible={false} accessibilityViewIsModal importantForAccessibility="yes">
+        {/* Відступ зверху — безпечна зона: аркуш не заїжджає під статус-бар
+            (statusBarTranslucent). На iPad — form sheet ~600pt по центру. */}
+        <Pressable accessible={false} style={[s.overlay, { backgroundColor: t.surface.overlay, paddingTop: insets.top + 8 }]} onPress={onClose}>
+          <Pressable onPress={e => e.stopPropagation()} style={[s.wrapper, isWide ? s.wrapperWide : null]} accessible={false} accessibilityViewIsModal importantForAccessibility="yes">
             <View
               style={[s.sheet, sheetSurface, { backgroundColor: c.sheet, ...glassRimFor(c.sheet, 'strong') }]}>
               {/* Layout System v2.4: «брудне скло» — блюр + зерно під заливкою. */}
@@ -373,11 +399,12 @@ export function MeetingFormSheet({
                   вбивало будь-який натяк на те, що вміст можна прогорнути. */}
               <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                 {/* Handle + close */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4, marginTop: -8 }}>
                   <View style={{ flex: 1 }} />
                   <View style={{ width: 32, height: 3.5, borderRadius: 2, backgroundColor: c.border }} />
                   <View style={{ flex: 1, alignItems: 'flex-end' }}>
-                    <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                    <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel={tr?.close ?? (isUk ? 'Закрити' : 'Close')}
+                      style={s.closeBtn}>
                       <IconSymbol name="xmark" size={16} color={c.sub} />
                     </TouchableOpacity>
                   </View>
@@ -418,7 +445,7 @@ export function MeetingFormSheet({
                 <TextInput
                   placeholder={isUk ? 'Назва зустрічі' : 'Meeting title'}
                   placeholderTextColor={t.text.muted}
-                  value={fTitle} onChangeText={setFTitle} autoFocus
+                  value={fTitle} onChangeText={setFTitle} autoFocus={!initial?.id}
                   style={[s.inp, { color: c.text, backgroundColor: c.dim, borderColor: 'transparent', marginBottom: 8 }]}
                 />
 
@@ -440,9 +467,9 @@ export function MeetingFormSheet({
                     accessibilityRole="button"
                     accessibilityState={{ expanded: showTimes }}
                     accessibilityLabel={`${tr?.mtgTime ?? (isUk ? 'Час' : 'Time')}: ${fTime || (tr?.mtgNoTime ?? (isUk ? 'Без часу' : 'No time'))}`}
-                    style={[s.pill, { width: 104, borderColor: c.border, backgroundColor: fTime ? fColor + '10' : c.dim }]}>
+                    style={[s.pill, { minWidth: 128, paddingHorizontal: 14, borderColor: c.border, backgroundColor: fTime ? fColor + '10' : c.dim }]}>
                     <IconSymbol name="clock" size={16} color={fTime ? fColor : c.sub} />
-                    <Text style={{ color: fTime ? fColor : c.sub, fontSize: 13, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'], marginLeft: 8, flex: 1 }} numberOfLines={1}>
+                    <Text style={{ color: fTime ? fColor : c.sub, fontSize: 13, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'], marginLeft: 8, marginRight: 6 }} numberOfLines={1}>
                       {fTime || '--:--'}
                     </Text>
                     <IconSymbol name={showTimes ? 'chevron.up' : 'chevron.down'} size={12} color={c.sub} />
@@ -751,28 +778,28 @@ export function MeetingFormSheet({
                   </View>
                 ) : null}
 
-                {/* Buttons */}
-                <View style={{ flexDirection: "row", gap: 8 }}>
-                  {onDelete && (
-                    <TouchableOpacity onPress={onDelete}
-                      style={[s.btn, { backgroundColor: t.status.danger + '14', paddingHorizontal: 16 }]}>
-                      <IconSymbol name="trash" size={14} color={t.status.danger} />
-                    </TouchableOpacity>
-                  )}
-                  <TouchableOpacity onPress={onClose} style={[s.btn, { flex: 1, backgroundColor: glassOf(t).surfaceSubtle, ...glassRim(t, 'subtle') }]}>
-                    <Text style={{ color: t.action.secondaryText, fontFamily: fontFamily.semibold, fontSize: 13 }}>
-                      {isUk ? "Скасувати" : "Cancel"}
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={handleSave} disabled={!canSave}
-                    style={[s.btn, { flex: 2, backgroundColor: canSave ? t.action.primary : t.state.disabledBg }]}>
-                    <IconSymbol name="calendar.badge.checkmark" size={14} color={canSave ? t.text.onAction : t.state.disabledText} />
-                    <Text style={{ color: canSave ? t.text.onAction : t.state.disabledText, fontFamily: fontFamily.semibold, marginLeft: 6, fontSize: 13 }}>
-                      {initial?.id ? (isUk ? 'Зберегти' : 'Save') : (isUk ? 'Додати' : 'Add')}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
               </ScrollView>
+              {/* Кнопки — липкий футер поза прокруткою: «Зберегти» завжди видно. */}
+              <View style={[s.footer, { borderTopColor: c.border }]}>
+                {onDelete && (
+                  <TouchableOpacity onPress={onDelete} accessibilityRole="button" accessibilityLabel={tr?.delete ?? (isUk ? 'Видалити' : 'Delete')}
+                    style={[s.btn, { backgroundColor: t.status.danger + '14', paddingHorizontal: 16 }]}>
+                    <IconSymbol name="trash" size={14} color={t.status.danger} />
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity onPress={onClose} style={[s.btn, { flex: 1, backgroundColor: glassOf(t).surfaceSubtle, ...glassRim(t, 'subtle') }]}>
+                  <Text style={{ color: t.action.secondaryText, fontFamily: fontFamily.semibold, fontSize: 13 }}>
+                    {isUk ? "Скасувати" : "Cancel"}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={handleSave} disabled={!canSave}
+                  style={[s.btn, { flex: 2, backgroundColor: canSave ? t.action.primary : t.state.disabledBg }]}>
+                  <IconSymbol name="calendar.badge.checkmark" size={14} color={canSave ? t.text.onAction : t.state.disabledText} />
+                  <Text style={{ color: canSave ? t.text.onAction : t.state.disabledText, fontFamily: fontFamily.semibold, marginLeft: 6, fontSize: 13 }}>
+                    {initial?.id ? (isUk ? 'Зберегти' : 'Save') : (isUk ? 'Додати' : 'Add')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </Pressable>
         </Pressable>
@@ -784,6 +811,9 @@ export function MeetingFormSheet({
 const s = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
   wrapper: { paddingHorizontal: 12, paddingBottom: Platform.OS === 'ios' ? 34 : 16, flexShrink: 1 },
+  wrapperWide: { width: '100%', maxWidth: 600, alignSelf: 'center' },
+  closeBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginRight: -12 },
+  footer: { flexDirection: 'row', gap: 8, paddingTop: 12, marginTop: 4, borderTopWidth: StyleSheet.hairlineWidth },
   // Стеля висоти — числом із useSheetSurface(): відсоток від батька з
   // height:auto у Yoga не рахується, аркуш ріс на всю висоту вмісту, а
   // ScrollView усередині нічого не гортав (NAT-01).

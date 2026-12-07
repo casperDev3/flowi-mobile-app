@@ -4,8 +4,8 @@
  * запрошення (посилання/email). Учасник: склад групи й «Вийти з групи».
  */
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React from 'react';
-import { View } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Alert, Text, View } from 'react-native';
 
 import { KpiCounter } from '@/components/ds';
 import { GroupScreenShell } from '@/components/training/GroupScreenShell';
@@ -34,6 +34,18 @@ export default function MembersScreen() {
   // обидва видно одночасно; учасник має лише список, йому вистачає колонки.
   const { isWide } = useResponsive();
   const split = isWide && isCoach;
+
+  // NAT-IPH-TRAIN-02: єдиний тренер не може вийти (сервер відмовить) — кнопку
+  // вимикаємо й пояснюємо чому, а не показуємо помилку десь угорі прокрутки.
+  const coachCount = m.members.filter(mem => mem.role === 'coach').length;
+  const soleCoach = isCoach && m.members.length > 0 && coachCount <= 1;
+  // Помилки дій (вихід, ролі, видалення) — через Alert: Notice стоїть угорі
+  // списку, і після тапу внизу її просто не видно.
+  const shownError = useRef<string | null>(null);
+  useEffect(() => {
+    if (m.error && m.error !== shownError.current) Alert.alert(tr.error, m.error);
+    shownError.current = m.error;
+  }, [m.error, tr.error]);
 
   const membersCard = m.members.length ? (
     <Card c={c}>
@@ -75,7 +87,8 @@ export default function MembersScreen() {
       )}
 
       <View style={{ gap: 10, marginTop: 24 }}>
-        <PrimaryButton label={tr.tgLeaveGroup} variant="soft" color={TG_ERR} onPress={m.leave} />
+        <PrimaryButton label={tr.tgLeaveGroup} variant="soft" color={TG_ERR} onPress={m.leave} disabled={soleCoach} />
+        {soleCoach ? <Text style={{ color: c.sub, fontSize: 12, textAlign: 'center' }}>{tr.tgLastCoach}</Text> : null}
         {isCoach ? <PrimaryButton label={tr.tgDeleteGroup} variant="soft" color={TG_ERR} onPress={m.deleteGroup} /> : null}
       </View>
     </GroupScreenShell>

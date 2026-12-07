@@ -28,9 +28,13 @@ describe('nextOccurrenceId (web parity)', () => {
   });
 
   it('the Tasks checkbox uses the deterministic id and skips an existing copy', () => {
-    const src = readFileSync(join(__dirname, '..', 'app', '(tabs)', 'index.tsx'), 'utf8');
+    // Правило відмітки винесено в utils/taskToggle.ts (nextOccurrenceTask).
+    const src = readFileSync(join(__dirname, '..', 'utils', 'taskToggle.ts'), 'utf8');
     expect(src).toMatch(/nextOccurrenceId\(task\.id, nextDay\)/);
-    expect(src).toMatch(/!p\.some\(t => t\.id === nextId\)/);
+    expect(src).toMatch(/existing\.some\(t => t\.id === nextId\)/);
     expect(src).not.toMatch(/id: Date\.now\(\)\.toString\(\) \+ Math\.random\(\)/);
+    const screen = readFileSync(join(__dirname, '..', 'app', '(tabs)', 'index.tsx'), 'utf8');
+    expect(screen).toMatch(/toggleTaskInList/);
+    expect(screen).not.toMatch(/id: Date\.now\(\)\.toString\(\) \+ Math\.random\(\)/);
   });
 });

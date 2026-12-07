@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
+  Alert, KeyboardAvoidingView, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -107,7 +107,15 @@ export default function HabitsScreen() {
     }));
   };
 
-  const remove = async (h: Habit) => {
+  // ST-HLTH-HAB-01: видалення стирає серію — лише після підтвердження.
+  const remove = (h: Habit) => {
+    Alert.alert(tr.deletePermanently, h.title, [
+      { text: tr.cancel, style: 'cancel' },
+      { text: tr.delete, style: 'destructive', onPress: () => { void removeNow(h); } },
+    ]);
+  };
+
+  const removeNow = async (h: Habit) => {
     // Скасовуємо завжди, а не лише коли notifId є: після синку поле локальне
     // й може не приїхати з іншого пристрою, а нотифікація в ОС — стоїть.
     await cancelDailyReminder(`habit_${h.id}`);
@@ -163,6 +171,12 @@ export default function HabitsScreen() {
             return (
               // Omni (DS v2.2): суцільна картка вмісту (не скло) з м'якою тінню.
               <View key={h.id} style={[s.card, { backgroundColor: k.surface.card }, shadow[isDark ? 'dark' : 'light'].card]}>
+                {/* ST-HLTH-HAB-01: щоденна відмітка — на початку рядка, кошик — у протилежному кінці. */}
+                <TouchableOpacity onPress={() => toggle(h)}
+                  accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={h.title}
+                  style={[s.check, { marginRight: 10, borderColor: done ? k.action.primary : c.border, backgroundColor: done ? k.action.primary : 'transparent' }]}>
+                  {done && <IconSymbol name="checkmark" size={18} color={k.text.onAction} />}
+                </TouchableOpacity>
                 <View style={{ width: 40, height: 40, borderRadius: 999, backgroundColor: h.color + '20', alignItems: 'center', justifyContent: 'center' }}>
                   <IconSymbol name={h.icon} size={18} color={h.color} />
                 </View>
@@ -172,13 +186,8 @@ export default function HabitsScreen() {
                     {tr.streak}: {streak} {tr.daysStreak}{h.reminderAt ? ` · ${h.reminderAt}` : ''}
                   </Text>
                 </View>
-                <TouchableOpacity onPress={() => remove(h)} accessibilityRole="button" accessibilityLabel={`${tr.delete}: ${h.title}`} style={s.removeBtn}>
+                <TouchableOpacity onPress={() => remove(h)} accessibilityRole="button" accessibilityLabel={`${tr.delete}: ${h.title}`} style={[s.removeBtn, { marginLeft: 8, marginRight: -8 }]}>
                   <IconSymbol name="trash" size={16} color={c.sub} />
-                </TouchableOpacity>
-                <TouchableOpacity onPress={() => toggle(h)}
-                  accessibilityRole="checkbox" accessibilityState={{ checked: done }} accessibilityLabel={h.title}
-                  style={[s.check, { borderColor: done ? k.action.primary : c.border, backgroundColor: done ? k.action.primary : 'transparent' }]}>
-                  {done && <IconSymbol name="checkmark" size={18} color={k.text.onAction} />}
                 </TouchableOpacity>
               </View>
             );

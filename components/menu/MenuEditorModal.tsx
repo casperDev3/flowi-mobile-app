@@ -4,13 +4,14 @@
  * Телефон — на весь екран, планшет — formSheet посередині. Стан форм живе
  * в useMenuEditor; тут лише розмітка.
  */
-import React from 'react';
-import { Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useRef } from 'react';
+import { Image, Modal, Pressable, ScrollView, StyleSheet, Text, View, type TextInput } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FormField } from '@/components/shared/FormField';
 import { useTopInset } from '@/hooks/use-top-inset';
 import { meals, menuApi, weekDays, type Meal, type MenuDetail } from '@/store/menu-api';
+import { useI18n } from '@/store/i18n';
 
 import { confirmAction } from './confirm';
 import { menuBits } from './MenuBits';
@@ -50,6 +51,7 @@ export function MenuEditorModal({
   c: MenuColors;
 }) {
   const topInset = useTopInset();
+  const { tr } = useI18n();
   const insets = useSafeAreaInsets();
   const { busy, editor, photoBusy, formError } = ed;
   const { text, btn, row, panel } = menuBits(c, busy);
@@ -58,16 +60,25 @@ export function MenuEditorModal({
     ed.setDirty(true);
   };
 
+  // NAT-IPH-MENU-01: дотик до підпису фокусує поле. React 19 передає `ref`
+  // звичайним пропом, а FormField розгортає props у свій TextInput.
+  const inputRefs = useRef<Record<string, TextInput | null>>({});
   const field = (label: string, value: string, set: (s: string) => void, required = false, multiline = false) => (
-    <FormField
-      label={label}
-      required={required}
-      value={value}
-      editable={!busy && !photoBusy}
-      multiline={multiline}
-      error={formError && required && !value.trim() ? 'Заповніть це поле' : undefined}
-      onChangeText={touch(set)}
-    />
+    <Pressable
+      key={label}
+      accessible={false}
+      onPress={() => inputRefs.current[label]?.focus()}>
+      <FormField
+        {...({ ref: (el: TextInput | null) => { inputRefs.current[label] = el; } } as object)}
+        label={label}
+        required={required}
+        value={value}
+        editable={!busy && !photoBusy}
+        multiline={multiline}
+        error={formError && required && !value.trim() ? 'Заповніть це поле' : undefined}
+        onChangeText={touch(set)}
+      />
+    </Pressable>
   );
 
   const slotFields = (
@@ -114,7 +125,10 @@ export function MenuEditorModal({
       onRequestClose={() => void ed.close()}>
       <View style={{ flex: 1, backgroundColor: c.bg1, paddingBottom: insets.bottom }}>
         <MeshCanvas isDark={c.isDark} />
-        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        {/* Клавіатуру враховує сама прокрутка (automaticallyAdjustKeyboardInsets):
+            KeyboardAvoidingView у fullScreen-модалці не стискав її, і «Опис» та
+            «Зберегти» опинялись під клавіатурою. */}
+        <View style={{ flex: 1 }}>
           <View
             style={{
               paddingHorizontal: 16,
@@ -134,6 +148,8 @@ export function MenuEditorModal({
           </View>
           <ScrollView
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            automaticallyAdjustKeyboardInsets
             contentContainerStyle={{ padding: 20, gap: 12, paddingBottom: 40 }}>
             {!!formError && (
               <Text accessibilityRole="alert" style={{ color: MENU_ERR }}>
@@ -295,13 +311,14 @@ export function MenuEditorModal({
                     await confirmAction(
                       'Видалити страву? Історія звернень залишиться.' +
                         (menu?.published_at ? ' Учасники отримають сповіщення.' : ''),
+                      { action: tr.delete, destructive: true },
                     )
                   )
                     await ed.run(() => menuApi.remove(id, entry, !!menu?.published_at), 'Страву видалено');
                 })();
               })}
           </ScrollView>
-        </KeyboardAvoidingView>
+        </View>
       </View>
     </Modal>
   );

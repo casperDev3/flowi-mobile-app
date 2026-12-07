@@ -96,7 +96,7 @@ describe('конвеєр списку з періодом', () => {
     expect(ids(applyTaskScope(TASKS, { ...Q, period: 'month' }, COLUMNS, NOW, NOW)))
       .toEqual(['in3', 'in8', 'overdue', 'today', 'tomorrow']);
     expect(ids(applyTaskScope(TASKS, Q, COLUMNS, NOW, NOW)))
-      .toEqual(['in3', 'in8', 'next-month', 'overdue', 'today', 'tomorrow']);
+      .toEqual(['in3', 'in8', 'next-month', 'overdue', 'today', 'tomorrow', 'undated']); // NAT-IPAD-TASKS-04
   });
 
   test('period ігнорується поза «Всі» з дедлайном', () => {
@@ -113,7 +113,7 @@ describe('конвеєр списку з періодом', () => {
 
   test('лічильники меню — по кожному періоду, лише незавершене', () => {
     const counts = taskPeriodCounts([...TASKS, task({ id: 'done', status: 'done', deadline: day(1) })], Q, COLUMNS, NOW, NOW);
-    expect(counts).toEqual({ today: 2, tomorrow: 1, week: 4, month: 5, all: 6, undated: 1 });
+    expect(counts).toEqual({ today: 2, tomorrow: 1, week: 4, month: 5, all: 7, undated: 1 });
   });
 
   test('параметри маршруту «Всі (N)» несуть period', () => {

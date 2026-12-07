@@ -54,12 +54,18 @@ import { fontFamily, radius, shadow } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
 import { FilterBar, FilterSelect, KpiCounter, MeshBackground, PageHeader, useFiltersV25 } from '@/components/ds';
 import { AccentIcon } from '@/components/shared/GlassBits';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { isWsDeleteBlocked } from '@/utils/wsTask';
+import { confirmUnlinkWsTask } from '@/components/tasks/WsTaskBadge';
 
 type Status = 'active' | 'done';
 
 interface SubTask { id: string; title: string; done: boolean; }
 interface Task {
   integrationArchived?: boolean;
+  /** worksection-2way §G: `removed_at_source` — задачу видалили у WS. */
+  integrationArchiveReason?: string;
+  integration?: { provider: string; linkId?: string; state?: string; url?: string } | null;
   // priority може бути відсутнім: задачі, створені з деталі проєкту старими
   // збірками, його не мали (CONTRACT §D.4.4) — і такі записи вже є в даних.
   id: string; title: string; description: string; priority?: LegacyPriority; priorityLevel?: TaskPriority; status: Status;
@@ -111,6 +117,13 @@ interface ArchiveCardProps {
   deleteLabel: string;
   onRestore: (id: string) => void;
   onDelete: (id: string) => void;
+  /** WS-задача дзеркала: видалення недоступне (G4) — кнопки немає. */
+  deleteHidden?: boolean;
+  /** Підпис бейджа «Видалено у WS» (G4). */
+  wsDeletedLabel?: string;
+  /** G4: замість «Видалити» на WS-задачі — «Відвʼязати від WS». */
+  onUnlink?: (id: string) => void;
+  unlinkLabel?: string;
   /** Масовий вибір (Layout System v2.4). */
   selected: boolean;
   selectionMode: boolean;
@@ -123,6 +136,7 @@ interface ArchiveCardProps {
  */
 const ArchiveCard = React.memo(function ArchiveCard({
   task, isDark, c, restoreLabel, deleteLabel, onRestore, onDelete, selected, selectionMode, onToggleSelect,
+  deleteHidden = false, wsDeletedLabel, onUnlink, unlinkLabel,
 }: ArchiveCardProps) {
   // Задача без (валідного) пріоритету — без бейджа, а не TypeError.
   const prioLevel = normalizePriority(task);
@@ -160,6 +174,11 @@ const ArchiveCard = React.memo(function ArchiveCard({
         {/* Badge row: мета зліва, пріоритет — у правому нижньому куті
             (рішення власника, п. 4 — як в особистих картках списку). */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginLeft: 26 }}>
+          {task.integrationArchiveReason === 'removed_at_source' && wsDeletedLabel ? (
+            <View style={[ar.badge, { backgroundColor: c.danger + '1F' }]}>
+              <Text style={{ color: c.danger, fontSize: 11, fontFamily: fontFamily.semibold }}>{wsDeletedLabel}</Text>
+            </View>
+          ) : null}
           {task.subtasks.length > 0 && (
             <View style={[ar.badge, { backgroundColor: c.dim }]}>
               <IconSymbol name="list.bullet" size={10} color={c.sub} />
@@ -194,6 +213,16 @@ const ArchiveCard = React.memo(function ArchiveCard({
           style={[ar.iconBtn, { backgroundColor: c.dim }]}>
           <IconSymbol name="arrow.uturn.backward" size={14} color={c.text} />
         </TouchableOpacity>
+        {deleteHidden ? (onUnlink ? (
+          <TouchableOpacity
+            onPress={() => onUnlink(task.id)}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+            accessibilityRole="button"
+            accessibilityLabel={unlinkLabel}
+            style={[ar.iconBtn, { backgroundColor: c.dim }]}>
+            <IconSymbol name="link" size={14} color={c.text} />
+          </TouchableOpacity>
+        ) : null) : (
         <TouchableOpacity
           onPress={() => onDelete(task.id)}
           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -202,6 +231,7 @@ const ArchiveCard = React.memo(function ArchiveCard({
           style={[ar.iconBtn, { backgroundColor: c.dim }]}>
           <IconSymbol name="trash" size={14} color={c.danger} />
         </TouchableOpacity>
+        )}
       </View>
     </Pressable>
   );
@@ -302,6 +332,15 @@ export default function ArchiveScreen() {
       .catch(() => {});
   }, [mutateTasks]);
 
+  // worksection-2way §G4: WS-задачі дзеркала не видаляються з архіву —
+  // натомість «Відвʼязати від WS» (після цього задачу можна видалити).
+  const wsIntegrations = useProjectIntegrations();
+  const unlinkWs = useCallback((id: string) => {
+    const task = tasks.find(t => t.id === id);
+    if (!task?.projectId) return;
+    confirmUnlinkWsTask(task.projectId, task.id, tr);
+  }, [tasks, tr]);
+
   const deleteForever = useCallback((id: string) => {
     // ERR-13: підтвердження незворотної дії — через словник, не літералами.
     Alert.alert(
@@ -310,11 +349,12 @@ export default function ArchiveScreen() {
       [
         { text: tr.cancel, style: 'cancel' },
         { text: tr.delete, style: 'destructive', onPress: () => {
-          void mutateTasks(fresh => fresh.filter(t => t.id !== id)).catch(() => {});
+          // G4: WS-задачу дзеркала не видаляють (лише «Відвʼязати» в картці).
+          void mutateTasks(fresh => fresh.filter(t => t.id !== id || isWsDeleteBlocked(t, wsIntegrations))).catch(() => {});
         }},
       ]
     );
-  }, [mutateTasks, tr]);
+  }, [mutateTasks, tr, wsIntegrations]);
 
   // ─── Масовий вибір (Layout System v2.4) ──────────────────────────────────
   const [bulkIds, setBulkIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -336,22 +376,27 @@ export default function ArchiveScreen() {
       .catch(() => {});
   }, [bulkIds, clearBulk, mutateTasks]);
   const bulkDelete = useCallback(() => {
-    const ids = new Set(bulkIds);
-    if (!ids.size) return;
+    // G4: WS-задачі дзеркала пропускаються з підсумком.
+    const skipped = done.filter(t => bulkIds.has(t.id) && isWsDeleteBlocked(t, wsIntegrations)).length;
+    const ids = new Set([...bulkIds].filter(id => !done.some(t => t.id === id && isWsDeleteBlocked(t, wsIntegrations))));
+    if (!ids.size) {
+      if (skipped) Alert.alert(tr.integrationsHub.wsBulkSkipped.replace('{count}', String(skipped)));
+      return;
+    }
     Alert.alert(
       tr.deletePermanently,
-      `${ids.size} × ${tr.tasks}\n${tr.cannotUndo}`,
+      `${ids.size} × ${tr.tasks}\n${tr.cannotUndo}${skipped ? `\n${tr.integrationsHub.wsBulkSkipped.replace('{count}', String(skipped))}` : ''}`,
       [
         { text: tr.cancel, style: 'cancel' },
         { text: tr.delete, style: 'destructive', onPress: () => {
           clearBulk();
           // Як і «Очистити архів»: лише ті, що досі виконані.
-          void mutateTasks(fresh => fresh.filter(t => !(ids.has(t.id) && (t.status === 'done' || t.integrationArchived))))
+          void mutateTasks(fresh => fresh.filter(t => !(ids.has(t.id) && (t.status === 'done' || t.integrationArchived) && !isWsDeleteBlocked(t, wsIntegrations))))
             .catch(() => {});
         }},
       ],
     );
-  }, [bulkIds, clearBulk, mutateTasks, tr]);
+  }, [bulkIds, clearBulk, mutateTasks, tr, done, wsIntegrations]);
   const bulkActions = useMemo<BulkAction[]>(() => [
     { key: 'restore', label: tr.restore, icon: 'arrow.uturn.backward', onPress: bulkRestore, testID: 'archive-bulk-restore' },
     { key: 'delete', label: tr.delete, icon: 'trash.fill', tone: 'danger', onPress: bulkDelete, testID: 'archive-bulk-delete' },
@@ -379,12 +424,14 @@ export default function ArchiveScreen() {
         { text: tr.clear, style: 'destructive', onPress: () => {
           // Задачу, яку тим часом повернули в роботу на іншому пристрої,
           // не чіпаємо — видаляємо лише ті, що досі виконані.
-          void mutateTasks(fresh => fresh.filter(t => !(ids.has(t.id) && t.status === 'done')))
+          // ST-ARCH-01: той самий предикат, що й у списку/bulkDelete — інакше
+          // задачі, заархівовані інтеграцією, рахувались, але не видалялись.
+          void mutateTasks(fresh => fresh.filter(t => !(ids.has(t.id) && (t.status === 'done' || t.integrationArchived) && !isWsDeleteBlocked(t, wsIntegrations))))
             .catch(() => {});
         }},
       ]
     );
-  }, [done, filtersApplied, mutateTasks, tr]);
+  }, [done, filtersApplied, mutateTasks, tr, wsIntegrations]);
 
   // Палітра стабільна між рендерами — інакше React.memo на картці
   // не спрацює: новий об'єкт кольорів щоразу рахувався б як зміна пропа.
@@ -429,7 +476,9 @@ export default function ArchiveScreen() {
       radius={radius.nested}
       actions={[
         { key: 'restore', label: tr.restore, icon: 'arrow.uturn.backward', onPress: () => restore(item.id), testID: `archive-swipe-restore-${item.id}` },
-        { key: 'delete', label: tr.delete, icon: 'trash.fill', tone: 'danger', onPress: () => deleteForever(item.id), testID: `archive-swipe-delete-${item.id}` },
+        ...(isWsDeleteBlocked(item, wsIntegrations)
+          ? [{ key: 'unlink', label: tr.integrationsHub.wsUnlink, icon: 'link' as const, onPress: () => unlinkWs(item.id), testID: `archive-swipe-unlink-${item.id}` }]
+          : [{ key: 'delete', label: tr.delete, icon: 'trash.fill' as const, tone: 'danger' as const, onPress: () => deleteForever(item.id), testID: `archive-swipe-delete-${item.id}` }]),
       ]}>
       <ArchiveCard
         task={item}
@@ -439,13 +488,17 @@ export default function ArchiveScreen() {
         deleteLabel={tr.delete}
         onRestore={restore}
         onDelete={deleteForever}
+        deleteHidden={isWsDeleteBlocked(item, wsIntegrations)}
+        wsDeletedLabel={tr.integrationsHub.wsDeletedBadge}
+        onUnlink={unlinkWs}
+        unlinkLabel={tr.integrationsHub.wsUnlink}
         selected={bulkIds.has(item.id)}
         selectionMode={selectionMode}
         onToggleSelect={toggleSelect}
       />
     </SwipeRow>
     </View>
-  )), [isDark, c, tr.restore, tr.delete, restore, deleteForever, columns, bulkIds, selectionMode, toggleSelect]);
+  )), [isDark, c, tr.restore, tr.delete, tr.integrationsHub.wsDeletedBadge, tr.integrationsHub.wsUnlink, restore, deleteForever, unlinkWs, columns, bulkIds, selectionMode, toggleSelect, wsIntegrations]);
 
   return (
     <View style={{ flex: 1 }}>

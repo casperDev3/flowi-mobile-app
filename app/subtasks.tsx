@@ -31,7 +31,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useI18n } from '@/store/i18n';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { loadData, loadDataResult, retryStorageRead } from '@/store/storage';
-import { SwipeRow, ZoneError, ZoneSkeleton } from '@/components/layout-zones';
+import { SwipeRow, ZoneEmpty, ZoneError, ZoneSkeleton } from '@/components/layout-zones';
 import { updateSynced } from '@/store/synced-storage';
 import { useTimerContext } from '@/store/timer-context';
 import { subtaskToggleTransition, type TaskStatusColumn } from '@/utils/taskStatuses';
@@ -109,20 +109,22 @@ const SubRow = React.memo(function SubRow({
       }}>
         {sub.title}
       </Text>
+      {/* Повні 44pt на кожну ціль і проміжок між ними (ST-SUB-09): крихітний
+          кошик впритул до «копіювати» легко зачепити замість нього, а hitSlop
+          за межі рядка не виходить (A11Y-08). */}
       <TouchableOpacity
         onPress={() => onCopy(sub)}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 8 }}
         accessibilityRole="button"
         accessibilityLabel={`${copyLabel}: ${sub.title}`}
-        style={{ marginRight: 18 }}>
-        <IconSymbol name="doc.on.doc" size={14} color={subColor} />
+        style={st.iconBtn}>
+        <IconSymbol name="doc.on.doc" size={16} color={subColor} />
       </TouchableOpacity>
       <TouchableOpacity
         onPress={() => onDelete(sub.id)}
         accessibilityRole="button"
         accessibilityLabel={`${deleteLabel}: ${sub.title}`}
-        hitSlop={{ top: 10, bottom: 10, left: 8, right: 10 }}>
-        <IconSymbol name="trash" size={14} color={subColor} />
+        style={[st.iconBtn, { marginLeft: 8 }]}>
+        <IconSymbol name="trash" size={16} color={subColor} />
       </TouchableOpacity>
     </TouchableOpacity>
     )}
@@ -203,10 +205,27 @@ export default function SubtasksScreen() {
     if (updated) setTask(updated);
   }, [task, persistTask, stopTimerForTask]);
 
+  // Видалення з «Скасувати» (ST-SUB-09): підзавдання повертається на своє
+  // місце у СВІЖИЙ запис задачі (поки тост висів, її могли змінити).
   const deleteSubtask = useCallback(async (subId: string) => {
     if (!task) return;
+    const index = task.subtasks.findIndex(s => s.id === subId);
+    const removed = index >= 0 ? task.subtasks[index] : undefined;
     await persistTask({ ...task, subtasks: task.subtasks.filter(s => s.id !== subId) });
-  }, [task, persistTask]);
+    if (!removed) return;
+    const taskIdRef = task.id;
+    showToast(tr.uxTasksSubtaskDeleted, () => {
+      void updateSynced<Task>('tasks', tasks => tasks.map(t => {
+        if (t.id !== taskIdRef || t.subtasks.some(s => s.id === subId)) return t;
+        const subtasks = [...t.subtasks];
+        subtasks.splice(Math.min(index, subtasks.length), 0, removed);
+        return { ...t, subtasks };
+      })).then(fresh => {
+        const updated = fresh.find(t => t.id === taskIdRef);
+        if (updated) setTask(updated);
+      }).catch(e => { if (__DEV__) console.warn('[subtasks] відновлення не вдалося:', e); });
+    });
+  }, [task, persistTask, showToast, tr.uxTasksSubtaskDeleted]);
 
   const addSubtask = useCallback(async () => {
     if (!task || !newSubtask.trim()) return;
@@ -276,6 +295,17 @@ export default function SubtasksScreen() {
           <ZoneSkeleton variant="list" rows={4} style={[contentWidth, { paddingHorizontal: 20 }]} />
         ) : loadState === 'error' ? (
           <ZoneError testID="subtasks-error" onRetry={() => { setLoadState('loading'); void readTask(true); }} />
+        ) : !task ? (
+          // Задачу видалили (тут чи на іншому пристрої) — не вдаємо робочий
+          // порожній чек-лист, у який ніщо не збережеться (ST-SUB-19).
+          <ZoneEmpty
+            testID="subtasks-not-found"
+            icon="questionmark.circle"
+            title={tr.uxTasksTaskNotFound}
+            caption={tr.uxTasksTaskNotFoundHint}
+            actionLabel={tr.back}
+            onAction={() => router.back()}
+          />
         ) : (
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           {/* FlatList, а не ScrollView+map: зазвичай підзавдань одиниці, але
@@ -314,7 +344,8 @@ export default function SubtasksScreen() {
               <View style={[st.addSubRow, { backgroundColor: tk.surface.card, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border, borderStyle: 'dashed', marginTop: sortedSubs.length > 0 ? 8 : 0 }]}>
                 <IconSymbol name="plus" size={16} color={c.sub} />
                 <TextInput
-                  placeholder="Додати підзавдання"
+                  placeholder={tr.addSubtask}
+                  accessibilityLabel={tr.addSubtask}
                   placeholderTextColor={tk.text.muted}
                   value={newSubtask}
                   onChangeText={setNewSubtask}
@@ -344,7 +375,8 @@ const st = StyleSheet.create({
   title:       { fontSize: 18, fontFamily: fontFamily.semibold, letterSpacing: -0.4 },
   progressBg:  { height: 8, borderRadius: radius.pill, overflow: 'hidden' },
   progressFill:{ height: '100%', borderRadius: radius.pill },
-  subRow:      { flexDirection: 'row', alignItems: 'center', borderRadius: radius.nested, minHeight: 48, paddingHorizontal: 16, paddingVertical: 12 },
+  subRow:      { flexDirection: 'row', alignItems: 'center', borderRadius: radius.nested, minHeight: 48, paddingLeft: 16, paddingRight: 4, paddingVertical: 2 },
+  iconBtn:     { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   subCheck:    { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   addSubRow:   { flexDirection: 'row', alignItems: 'center', borderRadius: radius.nested, minHeight: 48, paddingHorizontal: 16, paddingVertical: 12 },
 });

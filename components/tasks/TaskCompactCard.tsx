@@ -24,6 +24,9 @@ import type { TaskStatusColumn } from '@/utils/taskStatuses';
 import { isOverdue, normalizePriority, type Task } from '@/utils/taskUtils';
 import { fontFamily, radius, shadow } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
+import { WsTaskBadge } from '@/components/tasks/WsTaskBadge';
+import type { WsCardField } from '@/utils/integrationDisplay';
+import { wsBadgeState } from '@/utils/wsTask';
 
 const AnimatedText = Animated.createAnimatedComponent(Text);
 
@@ -101,14 +104,26 @@ export interface TaskCompactCardProps<T extends Task> {
   /** Дії свайпу рядка для VoiceOver (SwipeRow → accessibilityActions). */
   rowAccessibilityActions?: AccessibilityActionInfo[];
   onRowAccessibilityAction?: (e: AccessibilityActionEvent) => void;
+  /**
+   * WS-задача дзеркала (worksection-2way §I4): які поля показувати
+   * (`display.cardFields`). Не задано — звичайна картка, як завжди.
+   */
+  wsFields?: readonly WsCardField[];
 }
 
 function TaskCompactCardInner<T extends Task>({
   task, statusColumn, onPress, onToggle, onLongPress, c, isDark, projects, sprints, overdueLabel, priorityLabel, subtasksLabel, assigneeLabel,
   priorityPlacement = 'footer', hideProject = false,
-  selected = false, selectionMode = false, rowAccessibilityActions, onRowAccessibilityAction,
+  selected = false, selectionMode = false, rowAccessibilityActions, onRowAccessibilityAction, wsFields,
 }: TaskCompactCardProps<T>) {
   const { tr } = useI18n();
+  const showField = (f: WsCardField) => !wsFields || wsFields.includes(f);
+  // Помилка/конфлікт/надсилання/«Видалено у WS» — видно завжди; сам «WS» —
+  // лише коли обрано поле «Посилання на WS».
+  const wsState = wsBadgeState(task);
+  const showWsBadge = !!wsState && (wsState !== 'synced' || (!!wsFields && wsFields.includes('wsLink')));
+  const wsRaw = wsFields?.includes('externalPriority') && typeof task.externalPriority === 'number' ? task.externalPriority : null;
+  const wsAssigneeLabel = !assigneeLabel && task.externalAssigneeLabel ? task.externalAssigneeLabel : null;
   const priorityLevel = normalizePriority(task);
   const priorityInFooter = priorityPlacement === 'footer';
   const overdue = isOverdue(task);
@@ -123,7 +138,7 @@ function TaskCompactCardInner<T extends Task>({
   const doneSubtasks = task.subtasks.filter(sub => sub.done).length;
   const allSubtasksDone = task.subtasks.length > 0 && doneSubtasks === task.subtasks.length;
   const hasSubtasks = task.subtasks.length > 0;
-  const deadlineParts = deadlineDayMonth(task.deadline);
+  const deadlineParts = showField('deadline') ? deadlineDayMonth(task.deadline) : null;
   const deadlineShort = deadlineParts ? `${deadlineParts.day} ${(tr.monthsShort[deadlineParts.month] ?? '').toLowerCase()}` : '';
   const deadlineSpoken = deadlineParts ? `${tr.deadline}: ${deadlineParts.day} ${tr.monthsGenitive[deadlineParts.month] ?? ''}` : null;
 
@@ -236,12 +251,15 @@ function TaskCompactCardInner<T extends Task>({
             importantForAccessibility="no-hide-descendants">
             <View
               style={{ flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+              {showWsBadge ? <WsTaskBadge task={task} compact colors={c} /> : null}
+              {showField('status') ? (
               <View style={[st.tag, { backgroundColor: statusColumn.color + '1F' }]}>
                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: statusColumn.color, marginRight: 4 }} />
                 <Text numberOfLines={1} style={{ color: c.text, fontSize: 11, fontFamily: fontFamily.medium }}>
                   {statusColumn.name}
                 </Text>
               </View>
+              ) : null}
 
               {proj && badgeLabel && (
                 <View style={[st.tag, { backgroundColor: proj.color + '1F' }]}>
@@ -258,7 +276,21 @@ function TaskCompactCardInner<T extends Task>({
                   чипу не показують: assigneeLabel там завжди null). Ім'я вже
                   озвучене у a11ySummary — сама фраза ховається разом із рештою
                   рядка через importantForAccessibility на батьківському View. */}
-              {assigneeLabel && (
+              {/* E3: незіставлений WS-виконавець — сірим, за WS-імʼям. */}
+              {showField('assignee') && wsAssigneeLabel ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                  <IconSymbol name="person.fill" size={10} color={c.sub} />
+                  <Text numberOfLines={1} style={{ color: c.sub, fontSize: 11, fontFamily: fontFamily.regular, maxWidth: 90, opacity: 0.8 }}>
+                    {wsAssigneeLabel}
+                  </Text>
+                </View>
+              ) : null}
+              {wsRaw !== null ? (
+                <Text numberOfLines={1} style={{ color: c.sub, fontSize: 11, fontFamily: fontFamily.medium }}>
+                  {tr.integrationsHub.wsPriorityRaw.replace('{value}', String(wsRaw))}
+                </Text>
+              ) : null}
+              {showField('assignee') && assigneeLabel && (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                   <IconSymbol name="person.fill" size={10} color={c.sub} />
                   <Text numberOfLines={1} style={{ color: c.sub, fontSize: 11, fontFamily: fontFamily.medium, maxWidth: 90 }}>
@@ -289,7 +321,7 @@ function TaskCompactCardInner<T extends Task>({
             ) : null}
             {/* Пріоритет — бейдж P0–P5. Озвучується в a11ySummary картки, тож
                 сам бейдж від VoiceOver схований разом із рядком. */}
-            {priorityInFooter && priorityLevel !== null && (
+            {priorityInFooter && priorityLevel !== null && showField('priority') && (
               <View testID="task-card-priority-footer">
                 <PriorityBadge level={priorityLevel} />
               </View>
@@ -299,7 +331,7 @@ function TaskCompactCardInner<T extends Task>({
         </View>
 
         {/* Старе місце бейджа — правий верхній кут (картки простору проєкту). */}
-        {!priorityInFooter && (
+        {!priorityInFooter && showField('priority') && (
           <View
             style={{
               alignItems: "center",

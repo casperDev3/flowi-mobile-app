@@ -6,8 +6,8 @@
  * збирає викликач через draftToClient, щоб невідомі поля наявного запису
  * лишились на місці.
  */
-import React, { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 import { OverlayMaterial } from '@/components/ds/OverlayMaterial';
 import { glassOf } from '@/components/shared/dsTheme';
@@ -48,12 +48,16 @@ export function ClientFormSheet({ visible, client, isDark, onClose, onSave, onDe
   const { height } = useWindowDimensions();
   const [draft, setDraft] = useState<ClientDraft>(() => emptyClientDraft(PROJECT_COLORS[1]));
   const [touched, setTouched] = useState(false);
+  // Чернетка на момент відкриття — з нею порівнюємо, чи є що втрачати.
+  const initialRef = useRef<string>('');
 
   // Скидаємо чернетку лише на відкритті: синк того самого запису посеред
   // набору не має стирати введене.
   useEffect(() => {
     if (!visible) return;
-    setDraft(client ? clientToDraft(client) : emptyClientDraft(PROJECT_COLORS[1]));
+    const initial = client ? clientToDraft(client) : emptyClientDraft(PROJECT_COLORS[1]);
+    initialRef.current = JSON.stringify(initial);
+    setDraft(initial);
     setTouched(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
@@ -68,6 +72,21 @@ export function ClientFormSheet({ visible, client, isDark, onClose, onSave, onDe
     setDraft(d => ({ ...d, contacts: d.contacts.filter((_, i) => i !== index) }));
 
   const nameMissing = !draft.name.trim();
+  const dirty = visible && initialRef.current !== '' && JSON.stringify(draft) !== initialRef.current;
+
+  // Довга форма не закривається мовчки (бекдроп, свайп, ✕, «Назад»): з
+  // правками SheetModal спершу питає beforeClose, і аркуш лишається на місці,
+  // поки людина не відповість (ST-CLIENT-04). Закриття самим батьком
+  // (visible=false після збереження/видалення) beforeClose не кличе.
+  const confirmDiscard = (): boolean | Promise<boolean> => {
+    if (!dirty || busy) return true;
+    return new Promise<boolean>(resolve => {
+      Alert.alert(tr.uxClientDiscardTitle, tr.uxClientDiscardMsg, [
+        { text: tr.cancel, style: 'cancel', onPress: () => resolve(false) },
+        { text: tr.discardChanges, style: 'destructive', onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+  };
   const save = () => {
     setTouched(true);
     if (nameMissing || busy) return;
@@ -102,7 +121,7 @@ export function ClientFormSheet({ visible, client, isDark, onClose, onSave, onDe
   );
 
   return (
-    <SheetModal visible={visible} onClose={onClose}>
+    <SheetModal visible={visible} onClose={onClose} beforeClose={confirmDiscard}>
       <View style={[st.sheet, { backgroundColor: glassOf(t).sheet, maxHeight: height * 0.88 }, shadow[isDark ? 'dark' : 'light'].popover]}>
         <OverlayMaterial isDark={isDark} radius={24} />
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -232,19 +251,6 @@ export function ClientFormSheet({ visible, client, isDark, onClose, onSave, onDe
           })}
           {field(cu.tags, draft.tags, tags => patch({ tags }), { placeholder: cu.tagsHint, autoCapitalize: 'none' })}
 
-          {error ? <Text style={[st.hint, { color: t.status.danger, marginTop: 12 }]}>{error}</Text> : null}
-
-          <TouchableOpacity
-            onPress={save}
-            disabled={busy}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !!busy }}
-            testID="client-form-save"
-            style={[st.saveBtn, { backgroundColor: nameMissing ? t.state.disabledBg : t.action.primary }]}>
-            <Text style={{ color: nameMissing ? t.state.disabledText : t.text.onAction, fontFamily: fontFamily.semibold, fontSize: 15 }}>
-              {client ? tr.save : tr.create}
-            </Text>
-          </TouchableOpacity>
           {client && onDelete ? (
             <TouchableOpacity
               onPress={onDelete}
@@ -254,6 +260,21 @@ export function ClientFormSheet({ visible, client, isDark, onClose, onSave, onDe
             </TouchableOpacity>
           ) : null}
         </ScrollView>
+        {/* Липкий футер: «Зберегти» видно без прокрутки довгої форми. */}
+        <View style={[st.footer, { borderTopColor: t.border.hairline }]}>
+          {error ? <Text style={[st.hint, { color: t.status.danger, marginTop: 0, marginBottom: 8 }]}>{error}</Text> : null}
+          <TouchableOpacity
+            onPress={save}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !!busy }}
+            testID="client-form-save"
+            style={[st.saveBtn, { marginTop: 0, backgroundColor: nameMissing ? t.state.disabledBg : t.action.primary }]}>
+            <Text style={{ color: nameMissing ? t.state.disabledText : t.text.onAction, fontFamily: fontFamily.semibold, fontSize: 15 }}>
+              {client ? tr.save : tr.create}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </SheetModal>
   );
@@ -279,5 +300,6 @@ const st = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 10,
     minHeight: touchTarget, borderRadius: radius.pill, borderWidth: 1, borderStyle: 'dashed',
   },
+  footer: { paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
   saveBtn: { marginTop: 20, borderRadius: radius.pill, minHeight: 52, justifyContent: 'center', alignItems: 'center' },
 });

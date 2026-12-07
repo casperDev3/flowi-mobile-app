@@ -199,15 +199,25 @@ describe('MeetingFormSheet — форма справді прокрутна', ()
     expect(tree.root.findAllByType(ScrollView).length).toBeGreaterThan(0);
   });
 
-  it('кнопка збереження — ВСЕРЕДИНІ прокрутного контейнера', () => {
+  it('кнопка збереження — у липкому футері ПІСЛЯ прокрутного контейнера', () => {
     // Вона ж і була недосяжна: у дереві доступності є, на екрані немає.
+    // Тепер кнопки — футер-сусід ScrollView у тому самому аркуші: прокрутка
+    // стискається (flexShrink), футер лишається видимим завжди.
     const tree = openMeetingForm();
     const scroll = tree.root.findAllByType(ScrollView)[0];
-    const labels = scroll
+    const textsOf = (node: any) => node
       .findAllByType('Text')
       .map((n: any) => (Array.isArray(n.props.children) ? n.props.children.join('') : n.props.children))
       .filter((v: any) => typeof v === 'string');
-    expect(labels).toContain('Додати');
+    expect(textsOf(scroll)).not.toContain('Додати');
+    // Найближчий предок ScrollView, що містить кнопку, — це сам аркуш.
+    let sheet: any = scroll.parent;
+    while (sheet && !textsOf(sheet).includes('Додати')) sheet = sheet.parent;
+    expect(sheet).toBeTruthy();
+    const scrollIdx = sheet.children.findIndex((ch: any) => ch === scroll || (typeof ch !== 'string' && ch.findAll((n: any) => n === scroll).length > 0));
+    const footerIdx = sheet.children.findIndex((ch: any) => typeof ch !== 'string' && textsOf(ch).includes('Додати'));
+    expect(scrollIdx).toBeGreaterThanOrEqual(0);
+    expect(footerIdx).toBeGreaterThan(scrollIdx);
   });
 
   it('зовнішній ScrollView не глушить прокрутку bounces={false}', () => {

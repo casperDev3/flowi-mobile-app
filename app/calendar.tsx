@@ -79,6 +79,8 @@ import { dsTokens } from '@/hooks/use-ds';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useProjectRole } from '@/hooks/use-project-role';
 import { useProjectRoles } from '@/hooks/use-project-roles';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { isWsTaskVisibleIn } from '@/utils/integrationDisplay';
 import { useResponsive, useScreenWidth } from '@/hooks/use-responsive';
 import { useStorageRefresh } from '@/hooks/use-storage-refresh';
 import { useClients } from '@/hooks/use-clients';
@@ -96,7 +98,7 @@ import {
   withMeetingProject, withMeetingRecording, type Meeting,
 } from '@/utils/meetings';
 import {
-  rescheduleMeeting, restoreMeetingSchedule, scheduleSnapshot, type MeetingScheduleSnapshot, type MeetingSlot,
+  occurrenceDateOf, rescheduleMeeting, restoreMeetingSchedule, scheduleSnapshot, type MeetingScheduleSnapshot, type MeetingSlot,
 } from '@/utils/meetingReschedule';
 import type { Sprint } from '@/utils/sprintUtils';
 import { isTaskDoneByType, type TaskStatusColumn } from '@/utils/taskStatuses';
@@ -282,9 +284,12 @@ export default function CalendarScreen() {
   const markedDays = useMemo(() => new Set(Object.keys(meetingsByDay)), [meetingsByDay]);
 
   const isDone = useCallback((t: Task) => isTaskDoneByType(t, statuses), [statuses]);
-  const tasksByDay = useMemo(() => bucketTasks(tasks, {
+  // worksection-2way §I4: WS-задачі дзеркала з `showInCalendar=false` у
+  // Календарі не показуються.
+  const integrations = useProjectIntegrations();
+  const tasksByDay = useMemo(() => bucketTasks(tasks.filter(t => isWsTaskVisibleIn(t, 'calendar', integrations)), {
     filter, showDone, onlyMine, myUserId, roles, isDone, projects: projectMap, personalColor: PERSONAL_TASK_COLOR,
-  }), [tasks, filter, showDone, onlyMine, myUserId, roles, isDone, projectMap]);
+  }), [tasks, filter, showDone, onlyMine, myUserId, roles, isDone, projectMap, integrations]);
 
   const [undatedDismissed, setUndatedDismissed] = useState(false);
   const { bars: sprintBars, undated } = useMemo(
@@ -349,11 +354,15 @@ export default function CalendarScreen() {
   const [showForm, setShowForm] = useState(false);
   const [formInitial, setFormInitial] = useState<MeetingFormData | null>(null);
   const [formPresetDate, setFormPresetDate] = useState<string | undefined>(undefined);
+  // Форма правок ОДНОГО екземпляра серії («Лише цю»): збереження пише
+  // виняток recurrenceOverrides[occDate], а не міняє всю серію (ST-MTG-07).
+  const [formOccurrence, setFormOccurrence] = useState<{ instance: Meeting; origId: string; occDate: string } | null>(null);
   const formProjectRole = useProjectRole(formInitial?.projectId);
   const { clients } = useClients();
   const presetProjectId = filter && filter !== PERSONAL_FILTER ? filter : undefined;
 
   const openAddMeeting = useCallback((target: CreateTarget) => {
+    setFormOccurrence(null);
     if (target.time) {
       // Без id форма вважає запис новим, але бере дату й час звідси.
       setFormInitial({ title: '', date: target.day, time: target.time, durationMinutes: 60, color: MEETING_COLORS[0], projectId: presetProjectId });
@@ -366,6 +375,7 @@ export default function CalendarScreen() {
   }, [presetProjectId]);
 
   const openEdit = useCallback((m: Meeting) => {
+    setFormOccurrence(null);
     setFormInitial({ id: m.id, title: m.title, date: m.date, time: m.time, durationMinutes: m.durationMinutes,
       location: m.location, link: m.link, notes: m.notes, color: m.color, recurrence: m.recurrence,
       projectId: m.projectId, clientId: m.clientId });
@@ -373,8 +383,75 @@ export default function CalendarScreen() {
     setShowForm(true);
   }, []);
 
+  /** Форма лише для одного екземпляра серії: дата/час — цього екземпляра, без повтору. */
+  const openEditOccurrence = useCallback((instance: Meeting, orig: Meeting, occDate: string) => {
+    setFormOccurrence({ instance, origId: orig.id, occDate });
+    setFormInitial({ id: orig.id, title: instance.title, date: instance.date, time: instance.time,
+      durationMinutes: instance.durationMinutes, location: instance.location, link: instance.link,
+      notes: instance.notes, color: instance.color, projectId: orig.projectId, clientId: orig.clientId });
+    setFormPresetDate(undefined);
+    setShowForm(true);
+  }, []);
+
+  /** Первісна дата екземпляра, якщо це екземпляр серії повтору; інакше null. */
+  const seriesOccurrence = useCallback((instance: Meeting): { orig: Meeting; occDate: string } | null => {
+    const orig = resolveOrig(instance);
+    if (!instance._origId || !orig.recurrence) return null;
+    const occDate = occurrenceDateOf(instance);
+    return occDate ? { orig, occDate } : null;
+  }, [resolveOrig]);
+
+  /**
+   * «Редагувати» з деталі/рядка. Для екземпляра серії спершу питаємо
+   * «Лише цю / Усі» (ST-MTG-07). `run` відкриває форму (напр. через
+   * openOverDetail, щоб аркуш деталі встиг закритись).
+   */
+  const editMeetingInstance = useCallback((instance: Meeting, run: (open: () => void) => void = f => f()) => {
+    const occ = seriesOccurrence(instance);
+    if (!occ) { run(() => openEdit(resolveOrig(instance))); return; }
+    Alert.alert(tr.uxCalScopeEditTitle, `«${instance.title}»`, [
+      { text: tr.uxCalScopeOnlyThis, onPress: () => run(() => openEditOccurrence(instance, occ.orig, occ.occDate)) },
+      { text: tr.uxCalScopeAll, onPress: () => run(() => openEdit(occ.orig)) },
+      { text: tr.cancel, style: 'cancel' },
+    ]);
+  }, [seriesOccurrence, openEdit, openEditOccurrence, resolveOrig, tr]);
+
   const handleFormSave = useCallback((data: MeetingFormData) => {
     let savedId: string;
+    const occ = formOccurrence;
+    if (occ && data.id === occ.origId) {
+      // «Лише цю»: зміна лише розкладу → виняток із датою/часом; будь-яка
+      // інша правка → екземпляр у серії скасовується, а поруч стає окрема
+      // зустріч з новими даними (у винятку інших полів немає).
+      const base = meetings.find(m => m.id === occ.origId);
+      if (!base) { setFormOccurrence(null); setShowForm(false); return; }
+      // Форма віддає обрізані значення — порівнюємо з так само обрізаними.
+      const same = (x?: string, y?: string) => (x ?? '').trim() === (y ?? '').trim();
+      const scheduleOnly = !data.recurrence
+        && same(data.title, base.title) && same(data.location, base.location)
+        && same(data.link, base.link) && same(data.notes, base.notes)
+        && data.color === base.color && (data.projectId ?? '') === (base.projectId ?? '')
+        && (data.projectId ? true : (data.clientId ?? '') === (base.clientId ?? ''));
+      if (scheduleOnly) {
+        mutateMeetings(list => rescheduleMeeting(list, occ.instance, { date: data.date, time: data.time, durationMinutes: data.durationMinutes }));
+      } else {
+        const detachedId = Date.now().toString();
+        const created = withClientId(withMeetingProject<Meeting>({ id: detachedId, title: data.title, date: data.date, time: data.time,
+          durationMinutes: data.durationMinutes, location: data.location, link: data.link,
+          notes: data.notes, color: data.color, recurrence: data.recurrence }, data.projectId), data.clientId);
+        mutateMeetings(list => [
+          ...list.map(m => (m.id !== occ.origId ? m : {
+            ...m, recurrenceOverrides: { ...(m.recurrenceOverrides ?? {}), [occ.occDate]: { cancelled: true } },
+          })),
+          created,
+        ]);
+        if (!data.recurrence && data.time) scheduleMeetingNotification(detachedId, data.title, data.date, data.time);
+      }
+      setFormOccurrence(null);
+      setAnchor(data.date);
+      setShowForm(false);
+      return;
+    }
     if (data.id) {
       cancelMeetingNotification(data.id);
       const id = data.id;
@@ -393,23 +470,7 @@ export default function CalendarScreen() {
     if (!data.recurrence && data.time) scheduleMeetingNotification(savedId, data.title, data.date, data.time);
     setAnchor(data.date);
     setShowForm(false);
-  }, [mutateMeetings]);
-
-  const deleteMeeting = useCallback((id: string) => {
-    Alert.alert(tr.calDeleteMeetingTitle, tr.calDeleteMeetingBody, [
-      { text: tr.cancel, style: 'cancel' },
-      { text: tr.delete, style: 'destructive', onPress: () => {
-        cancelMeetingNotification(id);
-        // Зустріч, пов'язана з Google, іде в кошик (м'яке видалення): сервер
-        // скасує подію в Google, а з кошика її можна відновити (аркуш Google).
-        const at = new Date().toISOString();
-        mutateMeetings(fresh => fresh.flatMap(m => {
-          if (m.id !== id) return [m];
-          return m.integration?.provider === 'google' ? [{ ...m, deletedAt: at, deletedSource: 'flowi' }] : [];
-        }));
-      }},
-    ]);
-  }, [mutateMeetings, tr]);
+  }, [mutateMeetings, formOccurrence, meetings]);
 
   // `?create=meeting` — день береться з `?date=` у момент приходу параметра:
   // ефект вище одразу чистить `date`, а форму відкриваємо лише після
@@ -499,7 +560,6 @@ export default function CalendarScreen() {
     setSearchOpen(false);
     setSearchQuery('');
   }, []);
-  const onMeetingDelete = useCallback((m: Meeting) => deleteMeeting(resolveOrig(m).id), [resolveOrig, deleteMeeting]);
   const onSlotPress = useCallback((day: string, hour: number) => {
     setAnchor(day);
     openCreate({ day, time: `${String(hour).padStart(2, '0')}:00` });
@@ -605,6 +665,78 @@ export default function CalendarScreen() {
   // Обидва шляхи сходяться тут: перенос (екземпляр повтору — лише він,
   // через виняток серії) + тост «Скасувати», що повертає ЛИШЕ розклад.
   const { show: showUndo, element: undoElement, visible: undoVisible } = useUndoToast(false);
+
+  // ─── Видалення ────────────────────────────────────────────────────────────
+  // Підтвердження називає зустріч і час; після видалення — тост «Скасувати»
+  // (NAT-IPH-CAL-11). Екземпляр серії питає «Лише цю / Усі» (ST-MTG-07).
+  // `onDeleted` кличеться лише ПІСЛЯ підтвердження — форма не закривається
+  // раніше за відповідь (ST-MTG-11).
+  const deleteMeetingInstance = useCallback((
+    instance: Meeting,
+    opts: { scope?: 'one' | 'all'; onDeleted?: () => void } = {},
+  ) => {
+    const orig = resolveOrig(instance);
+    const occ = opts.scope === 'all' ? null : seriesOccurrence(instance);
+    const when = `${dayTitle(instance.date)}${instance.time ? ` · ${instance.time}` : ''}`;
+    const body = `«${instance.title}»\n${when}`;
+
+    const deleteAll = () => {
+      const id = orig.id;
+      cancelMeetingNotification(id);
+      const box: { snap: Meeting | null } = { snap: null };
+      // Зустріч, пов'язана з Google, іде в кошик (м'яке видалення): сервер
+      // скасує подію в Google, а з кошика її можна відновити (аркуш Google).
+      const at = new Date().toISOString();
+      mutateMeetings(fresh => fresh.flatMap(m => {
+        if (m.id !== id) return [m];
+        box.snap = m;
+        return m.integration?.provider === 'google' ? [{ ...m, deletedAt: at, deletedSource: 'flowi' }] : [];
+      }));
+      opts.onDeleted?.();
+      showUndo(tr.uxCalMeetingDeleted, () => {
+        const snap = box.snap;
+        if (!snap) return;
+        mutateMeetings(list => (list.some(m => m.id === snap.id)
+          ? list.map(m => (m.id === snap.id ? snap : m))
+          : [...list, snap]));
+        if (!snap.recurrence && snap.time) scheduleMeetingNotification(snap.id, snap.title, snap.date, snap.time);
+      });
+    };
+
+    const deleteOne = (occDate: string) => {
+      const box: { snap: MeetingScheduleSnapshot | null } = { snap: null };
+      mutateMeetings(list => list.map(m => {
+        if (m.id !== orig.id) return m;
+        box.snap = scheduleSnapshot(m);
+        return { ...m, recurrenceOverrides: { ...(m.recurrenceOverrides ?? {}), [occDate]: { cancelled: true } } };
+      }));
+      opts.onDeleted?.();
+      showUndo(tr.uxCalOccurrenceDeleted, () => {
+        const snap = box.snap;
+        if (snap) mutateMeetings(list => restoreMeetingSchedule(list, snap));
+      });
+    };
+
+    if (occ && opts.scope === 'one') {
+      Alert.alert(tr.calDeleteMeetingTitle, body, [
+        { text: tr.cancel, style: 'cancel' },
+        { text: tr.delete, style: 'destructive', onPress: () => deleteOne(occ.occDate) },
+      ]);
+    } else if (occ) {
+      Alert.alert(tr.uxCalScopeDeleteTitle, body, [
+        { text: tr.uxCalScopeOnlyThis, style: 'destructive', onPress: () => deleteOne(occ.occDate) },
+        { text: tr.uxCalScopeAll, style: 'destructive', onPress: deleteAll },
+        { text: tr.cancel, style: 'cancel' },
+      ]);
+    } else {
+      Alert.alert(tr.calDeleteMeetingTitle, body, [
+        { text: tr.cancel, style: 'cancel' },
+        { text: tr.delete, style: 'destructive', onPress: deleteAll },
+      ]);
+    }
+  }, [resolveOrig, seriesOccurrence, dayTitle, mutateMeetings, showUndo, tr]);
+  // Рядок дня віддає саме екземпляр — для серії спитаємо «Лише цю / Усі».
+  const onMeetingDelete = useCallback((m: Meeting) => deleteMeetingInstance(m), [deleteMeetingInstance]);
   const [rescheduleMtg, setRescheduleMtg] = useState<Meeting | null>(null);
   const applyReschedule = useCallback((instance: Meeting, target: MeetingSlot) => {
     if (instance.projectId && roles[instance.projectId] === 'viewer') return;
@@ -908,7 +1040,7 @@ export default function CalendarScreen() {
     <MeetingDetailHeader
       meeting={selectedMtg}
       original={selectedOrig}
-      onEdit={() => openOverDetail(() => openEdit(selectedOrig))}
+      onEdit={() => editMeetingInstance(selectedMtg, openOverDetail)}
       onClose={() => setSelectedKey(null)}
       // Телефон — ручка в шапці аркуша DetailPane; планшет — ручку (якщо
       // це аркуш) дає BottomSheet, панель праворуч — без ручки.
@@ -924,7 +1056,7 @@ export default function CalendarScreen() {
       project={meetingProject(selectedOrig, projects)}
       timer={selectedTimer}
       onToggleTimer={() => { void toggleMeetingTimer(selectedOrig); }}
-      onEdit={() => openOverDetail(() => openEdit(selectedOrig))}
+      onEdit={() => editMeetingInstance(selectedMtg, openOverDetail)}
       onRecord={() => openOverDetail(() => setRecordingMtgId(selectedOrig.id))}
       onPlayRecording={uri => { void playRecording(uri); }}
       onDeleteRecording={uri => deleteRecording(selectedOrig.id, uri)}
@@ -1025,9 +1157,16 @@ export default function CalendarScreen() {
         initial={formInitial}
         presetDate={formPresetDate}
         presetProjectId={presetProjectId}
-        onClose={() => setShowForm(false)}
+        onClose={() => { setShowForm(false); setFormOccurrence(null); }}
         onSave={handleFormSave}
-        onDelete={formInitial?.id ? () => { deleteMeeting(formInitial.id!); setShowForm(false); } : undefined}
+        onDelete={formInitial?.id ? () => {
+          const target = formOccurrence?.instance ?? meetings.find(m => m.id === formInitial.id);
+          if (!target) return;
+          deleteMeetingInstance(target, {
+            scope: formOccurrence ? 'one' : 'all',
+            onDeleted: () => { setShowForm(false); setFormOccurrence(null); },
+          });
+        } : undefined}
         isDark={isDark}
         lang={lang}
         tr={tr}

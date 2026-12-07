@@ -5,7 +5,7 @@
  */
 import { Stack, useRouter } from 'expo-router';
 import React from 'react';
-import { RefreshControl, ScrollView, View } from 'react-native';
+import { InputAccessoryView, Keyboard, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 
 import { PageHeader } from '@/components/ds';
 import { ScreenHeader, type Crumb } from '@/components/shared/ScreenHeader';
@@ -18,6 +18,10 @@ import { useI18n } from '@/store/i18n';
 import { Notice, ScreenBackground } from './TrainingBits';
 import { fmt, type TrainingColors } from './theme';
 import type { LoadIssue } from './hooks';
+import { fontFamily } from '@/constants/theme';
+
+/** ST-TRN-SES-02: id панелі «Готово» над цифровою клавіатурою (iOS) — підключають поля підходів. */
+export const TRAINING_DONE_ACCESSORY_ID = 'training-keyboard-done';
 
 export function GroupScreenShell({
   c, title, groupId, groupName, actions, issue, gone, rejectedReason, onRefresh, refreshing, children, wide, scroll = true, footer,
@@ -88,9 +92,15 @@ export function GroupScreenShell({
           ) : null}
         </ScreenHeader>
       </View>
+      {/* Із закріпленим низом (Зберегти/Завершити) весь блок підіймається над
+          клавіатурою (KAV); без нього — лише інсети прокрутки. */}
+      <KeyboardAvoidingView style={{ flex: 1 }} enabled={!!footer} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       {scroll ? (
         <ScrollView
           keyboardShouldPersistTaps="handled"
+          // ST-TRN-SES-02: поле підходу не ховається під клавіатуру.
+          automaticallyAdjustKeyboardInsets={!footer}
+          keyboardDismissMode="interactive"
           contentContainerStyle={[column, { paddingHorizontal: 16, paddingBottom: 100 }]}
           refreshControl={onRefresh ? (
             <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={c.sub} />
@@ -104,7 +114,18 @@ export function GroupScreenShell({
           {children}
         </View>
       )}
-      {footer ? <View style={[column, { paddingHorizontal: 16, paddingBottom: 24 }]}>{footer}</View> : null}
+      {footer ? <View style={[column, { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 }]}>{footer}</View> : null}
+      </KeyboardAvoidingView>
+      {Platform.OS === 'ios' ? (
+        <InputAccessoryView nativeID={TRAINING_DONE_ACCESSORY_ID}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', backgroundColor: c.t.surface.card, borderTopWidth: 0.5, borderTopColor: c.border, paddingHorizontal: 8 }}>
+            <TouchableOpacity onPress={() => Keyboard.dismiss()} accessibilityRole="button" accessibilityLabel={tr.uxKeyboardDone}
+              style={{ minHeight: 44, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: c.accent, fontSize: 15, fontFamily: fontFamily.semibold }}>{tr.uxKeyboardDone}</Text>
+            </TouchableOpacity>
+          </View>
+        </InputAccessoryView>
+      ) : null}
     </View>
   );
 }

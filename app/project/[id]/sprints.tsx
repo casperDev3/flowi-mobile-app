@@ -38,6 +38,8 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useContentWidth } from '@/hooks/use-content-width';
 import { useProject } from '@/hooks/use-project';
 import { useProjectRole } from '@/hooks/use-project-role';
+import { useProjectIntegrations } from '@/hooks/use-project-integrations';
+import { localOnlyCreateFields } from '@/utils/wsTask';
 import { useStorageRefresh } from '@/hooks/use-storage-refresh';
 import { useSyncedList } from '@/hooks/use-synced-list';
 import { useTabBarInset } from '@/hooks/use-tab-bar-inset';
@@ -338,11 +340,17 @@ export default function ProjectSprintsScreen() {
     }
   }, [trackTaskWrite, setSprints]);
 
+  const wsIntegrations = useProjectIntegrations();
   const addTask = useCallback(async (sprint: Sprint) => {
     const title = addTitle.trim();
     if (!title) return;
     try {
       await trackTaskWrite(async () => {
+        // C4: швидке додавання в спринт дзеркального WS-проєкту — без форми,
+        // тож типово у WS; незіставленому — «Лише в Flowi» (інакше сервер
+        // відхилив би запис `ws_user_not_mapped`). id — з кешу сесії.
+        const cached = await loadData<{ id?: unknown } | null>('auth_user', null);
+        const me = cached && (typeof cached.id === 'string' || typeof cached.id === 'number') ? String(cached.id) : null;
         const base: Task = {
           id: Date.now().toString(),
           title,
@@ -350,6 +358,7 @@ export default function ProjectSprintsScreen() {
           ...priorityFields(DEFAULT_PRIORITY_LEVEL),
           createdAt: new Date().toISOString(),
           subtasks: [],
+          ...localOnlyCreateFields(sprint.projectId, wsIntegrations, me, false),
         };
         const updated = await updateSynced<Task>('tasks', fresh => [assignTaskToSprint(base, sprint), ...fresh]);
         setTasks(updated);
@@ -359,7 +368,7 @@ export default function ProjectSprintsScreen() {
     } catch (e) {
       if (__DEV__) console.warn('[project/sprints] додавання не вдалося:', e);
     }
-  }, [addTitle, trackTaskWrite]);
+  }, [addTitle, trackTaskWrite, wsIntegrations]);
 
   // Картка задачі — ТУТ, аркушем поверх спринтів (R1): ані в «Завдання»
   // проєкту, ані тим паче в особисте людина більше не перекидається.

@@ -1,6 +1,9 @@
 /**
  * components/finance/SubscriptionDetail.tsx — рядок списку й деталь підписки.
  *
+ * Дві дії циклу: «Лише продовжити» (renew, без операції) і «Сплатити з
+ * рахунку» (pay: витрата + новий цикл) — підписи розведені (SUB-PAY-LABELS).
+ *
  * Деталь малюється в DetailPane: на телефоні — модальний лист, на планшеті
  * (expanded) — колонка праворуч. Тому все, що в ній відкривається («Продовжено»
  * з підтвердженням суми), розкривається ІНЛАЙН, а не другою модалкою.
@@ -130,11 +133,11 @@ export const SubscriptionRow = React.memo(function SubscriptionRow({
           <TouchableOpacity
             onPress={() => onRenew(sub.id)}
             accessibilityRole="button"
-            accessibilityLabel={`${tr.subPayNow}: ${sub.name}`}
+            accessibilityLabel={`${tr.uxFinSubRenewShort}: ${sub.name}`}
             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             style={[st.renewMini, { backgroundColor: overdue ? ds.action.primary : ds.surface.subtle }]}>
             <IconSymbol name="checkmark" size={12} color={overdue ? ds.text.onAction : ds.action.secondaryText} />
-            <Text style={{ color: overdue ? ds.text.onAction : ds.action.secondaryText, fontSize: 12, fontFamily: fontFamily.semibold }}>{tr.subPayNow}</Text>
+            <Text style={{ color: overdue ? ds.text.onAction : ds.action.secondaryText, fontSize: 12, fontFamily: fontFamily.semibold }}>{tr.uxFinSubRenewShort}</Text>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -304,14 +307,19 @@ export function SubscriptionDetailBody({
             </View>
           </View>
         ) : (
+          <>
+          {/* SUB-PAY-LABELS: «Оплатити» (лише зсув дати) і «Оплачено» (витрата
+              з рахунку) читались як одне й те саме. Тепер підписи кажуть, що
+              саме станеться, а під кнопками — різниця одним рядком. */}
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
             <TouchableOpacity
               onPress={() => onRenewOpenChange(true)}
               accessibilityRole="button"
-              accessibilityLabel={tr.subPayNow}
+              accessibilityLabel={tr.uxFinSubRenewOnly}
+              accessibilityHint={onPay ? tr.uxFinSubActionsHint : undefined}
               style={[st.btn, { flex: 1, minHeight: 52, backgroundColor: ds.action.primary }]}>
-              <IconSymbol name="checkmark.circle" size={16} color={ds.text.onAction} />
-              <Text style={{ ...dsType.label, fontSize: 15, color: ds.text.onAction }}>{tr.subPayNow}</Text>
+              <IconSymbol name="arrow.clockwise" size={15} color={ds.text.onAction} />
+              <Text numberOfLines={2} style={{ ...dsType.label, fontSize: 15, color: ds.text.onAction, flexShrink: 1, textAlign: 'center' }}>{tr.uxFinSubRenewOnly}</Text>
             </TouchableOpacity>
             {onPay ? (
               <TouchableOpacity
@@ -319,13 +327,23 @@ export function SubscriptionDetailBody({
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityState={{ disabled: busy }}
-                accessibilityLabel={tr.payAction}
+                accessibilityLabel={tr.uxFinSubPayFromAccount}
+                accessibilityHint={tr.uxFinSubActionsHint}
                 style={[st.btn, { ...gs.card, flex: 1, minHeight: 52 }]}>
                 <IconSymbol name="creditcard.fill" size={15} color={ds.action.secondaryText} />
-                <Text style={{ ...dsType.label, fontSize: 15, color: ds.action.secondaryText }}>{tr.payAction}</Text>
+                <Text numberOfLines={2} style={{ ...dsType.label, fontSize: 15, color: ds.action.secondaryText, flexShrink: 1, textAlign: 'center' }}>{tr.uxFinSubPayFromAccount}</Text>
               </TouchableOpacity>
             ) : null}
           </View>
+          {onPay ? (
+            <Text
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              style={{ ...dsType.caption, color: ds.text.secondary, lineHeight: 17, marginTop: 6 }}>
+              {tr.uxFinSubActionsHint}
+            </Text>
+          ) : null}
+          </>
         )
       ) : null}
 
@@ -349,7 +367,7 @@ export function SubscriptionDetailBody({
           </TouchableOpacity>
         ) : null}
       </View>
-      {accountLabel ? <Text style={{ ...dsType.caption, color: ds.text.secondary, marginTop: 6 }}>{tr.subAccountHint}</Text> : null}
+      {accountLabel ? <Text style={{ ...dsType.caption, color: ds.text.secondary, marginTop: 6 }}>{tr.uxFinSubAccountHint}</Text> : null}
 
       {sub.note ? (
         <View style={{ marginTop: 14 }}>

@@ -1,7 +1,7 @@
 /**
  * Картка «Ділитися анонімною статистикою» (rc1, docs/release-rc1/analytics.md).
  * Стан — синхронізоване поле ui_preferences (store/analytics-consent.ts):
- * той самий вимикач, що на вебі (/app/settings).
+ * той самий вимикач, що на вебі (/settings).
  */
 import React from 'react';
 import { StyleSheet, Switch, Text, View } from 'react-native';

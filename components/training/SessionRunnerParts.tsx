@@ -6,8 +6,8 @@
  * Вага вводиться в кг із комою чи крапкою, але в стані — лише грами
  * (parseKgToG): обчислень у кілограмах немає ніде (§3.3).
  */
-import React, { useEffect, useState } from 'react';
-import { Text, TextInput, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useI18n } from '@/store/i18n';
@@ -18,6 +18,7 @@ import { Field, Notice, PrimaryButton } from './TrainingBits';
 import { TrainingSheet } from './TrainingSheet';
 import { fmt, TG_OK, type TrainingColors } from './theme';
 import { fontFamily } from '@/constants/theme';
+import { TRAINING_DONE_ACCESSORY_ID } from './GroupScreenShell';
 
 function NumberCell({ c, value, onCommit, label, width = 64, decimal }: {
   c: TrainingColors;
@@ -28,13 +29,20 @@ function NumberCell({ c, value, onCommit, label, width = 64, decimal }: {
   decimal?: boolean;
 }) {
   const [text, setText] = useState(value);
-  useEffect(() => { setText(value); }, [value]);
+  // ST-TRN-SES-02: значення комітиться на кожну зміну (раніше — лише на blur,
+  // і «Завершити» без зняття фокуса губило останнє число). Поки поле у фокусі,
+  // зворотну синхронізацію з `value` не робимо — інакше «12,» перетворилось би
+  // на «12» посеред набору.
+  const focused = useRef(false);
+  useEffect(() => { if (!focused.current) setText(value); }, [value]);
   return (
     <TextInput
       value={text}
-      onChangeText={setText}
+      onChangeText={t => { setText(t); onCommit(t); }}
+      onFocus={() => { focused.current = true; }}
       onEndEditing={() => onCommit(text)}
-      onBlur={() => onCommit(text)}
+      onBlur={() => { focused.current = false; onCommit(text); setText(value); }}
+      inputAccessoryViewID={Platform.OS === 'ios' ? TRAINING_DONE_ACCESSORY_ID : undefined}
       keyboardType={decimal ? 'decimal-pad' : 'number-pad'}
       accessibilityLabel={label}
       selectTextOnFocus

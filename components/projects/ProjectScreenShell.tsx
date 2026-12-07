@@ -26,6 +26,7 @@ import { Pressable, StyleSheet, Text, View, TouchableOpacity } from 'react-nativ
 import { IconSymbol } from '@/components/ui/icon-symbol';
 
 import { ProjectSwitcherSheet, ProjectSwitcherTrigger } from '@/components/projects/ProjectSwitcherSheet';
+import { WsProjectBadge } from '@/components/tasks/WsTaskBadge';
 import { ScreenHeader, type Crumb, type ScreenBack } from '@/components/shared/ScreenHeader';
 import { goProjectsList, projectRoute, projectSectionFromPathname } from '@/constants/projectNav';
 import type { Project } from '@/app/projects';
@@ -50,7 +51,18 @@ export type ProjectShellZone = Omit<ZoneLayoutProps, 'main'>;
  */
 const useRoutePathname: () => string =
   typeof ExpoRouter.usePathname === 'function' ? ExpoRouter.usePathname : () => '';
-type ShellRouter = { push?: (href: never) => void; navigate?: (href: never) => void };
+type ShellRouter = { push?: (href: never) => void; navigate?: (href: never) => void; dismissTo?: (href: never) => void };
+
+/**
+ * «‹ до проєктів»: якщо `/projects` уже є в стеку — повертаємось до нього
+ * (dismissTo), а не кладемо зверху ще одну копію списку, яка робила петлю
+ * «назад → проєкт → назад → список» (NAT-IPH-PROJ-13). Роутер без
+ * dismissTo (тести) — запасний шлях goProjectsList.
+ */
+function backToProjects(router: ShellRouter) {
+  if (typeof router.dismissTo === 'function') router.dismissTo('/projects' as never);
+  else goProjectsList(router);
+}
 const useRouterSafe: () => ShellRouter =
   typeof ExpoRouter.useRouter === 'function'
     ? (ExpoRouter.useRouter as unknown as () => ShellRouter)
@@ -179,6 +191,8 @@ export function ProjectScreenShell({
           // Дії розділу + сповіщення + тема — один рядок зі сталим проміжком;
           // іконки — спільні IconAction 44×44; праворуч — аватар (Omni).
           <View style={st.actions}>
+            {/* worksection-2way §M2: бейдж «WS» + ярлик на інтеграцію проєкту. */}
+            {project ? <WsProjectBadge projectId={project.id} /> : null}
             {actions}
             <IconAction icon="bell" label={tr.notifications} color={c.text} onPress={() => router.push?.('/notifications' as never)} colors={c} />
             {/* Omni: аватар → меню акаунта (Керування акаунтом · Сповіщення ·
@@ -215,7 +229,7 @@ export function ProjectScreenShell({
               <TouchableOpacity
                 accessibilityRole="link"
                 accessibilityLabel={tr.projectBackToProjectsA11y}
-                onPress={() => goProjectsList(router)}
+                onPress={() => backToProjects(router)}
                 hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
                 style={st.exit}>
                 <IconSymbol name="chevron.left" size={16} color={c.sub} />

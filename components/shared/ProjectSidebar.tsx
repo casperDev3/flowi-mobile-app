@@ -26,7 +26,7 @@
  */
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActiveTimersSidebarCard } from '@/components/time/ActiveTimersSidebarCard';
@@ -68,6 +68,9 @@ export function ProjectSidebar({
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // RAIL-TIMER: див. NavSidebar — низ зі стелею й власною прокруткою.
+  const { height: windowHeight } = useWindowDimensions();
+  const footerMaxHeight = Math.max(120, Math.round(windowHeight * 0.4));
   const { tr } = useI18n();
   const { project } = useProject(projectId);
   const role = useProjectRole(projectId);
@@ -192,7 +195,7 @@ export function ProjectSidebar({
         </TouchableOpacity>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: 16 }}>
+      <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: 8, paddingBottom: 16 }}>
         {GROUPS.map((group, index) => {
           const groupItems = group.keys.flatMap(key => items.filter(item => item.key === key));
           if (!groupItems.length) return null;
@@ -219,8 +222,18 @@ export function ProjectSidebar({
         })}
       </ScrollView>
 
-      <View style={{ paddingBottom: insets.bottom + 12, gap: 4 }}>
-        {!collapsed && <ActiveTimersSidebarCard projectId={projectId} colors={{ border: c.border, text: c.text, sub: c.sub, accent: c.accent, activeBg: reduceTransparency ? t.surface.subtle : g.surfaceSubtle }} />}
+      <View style={{ paddingBottom: insets.bottom + 12, gap: 4, flexShrink: 0 }}>
+        {/* Картка таймерів — зі стелею від висоти вікна й власною прокруткою,
+            щоб у ландшафті не витісняла «Опції» під себе. */}
+        {!collapsed && (
+          <ScrollView
+            style={{ maxHeight: footerMaxHeight, flexGrow: 0 }}
+            bounces={false}
+            showsVerticalScrollIndicator={false}
+            nestedScrollEnabled>
+            <ActiveTimersSidebarCard projectId={projectId} colors={{ border: c.border, text: c.text, sub: c.sub, accent: c.accent, activeBg: reduceTransparency ? t.surface.subtle : g.surfaceSubtle }} />
+          </ScrollView>
+        )}
         {navRow('settings', 'gearshape.fill', tr.tabOptions, projectRoute(projectId, 'settings'))}
       </View>
 

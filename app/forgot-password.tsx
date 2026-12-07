@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,7 +37,9 @@ export default function ForgotPasswordScreen() {
 
   // Step 1: email; Step 2: code + new password
   const [step, setStep] = useState<1 | 2>(1);
-  const [email, setEmail] = useState('');
+  // FORGOT-EMAIL: адреса, введена на вході, — одразу в полі.
+  const params = useLocalSearchParams<{ email?: string }>();
+  const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : '');
   const [code, setCode] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [repeatPassword, setRepeatPassword] = useState('');
@@ -45,6 +47,9 @@ export default function ForgotPasswordScreen() {
   const [showRepeat, setShowRepeat] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // ST-AUTH-01: «Далі» — на наступне поле.
+  const newPwdRef = useRef<TextInput>(null);
+  const repeatRef = useRef<TextInput>(null);
 
   const k = dsTokens(isDark);
   const c = {
@@ -57,7 +62,12 @@ export default function ForgotPasswordScreen() {
   const handleSendCode = async () => {
     setError('');
     const trimEmail = email.trim().toLowerCase();
-    if (!trimEmail || !EMAIL_RE.test(trimEmail)) {
+    if (!trimEmail) {
+      haptic.error();
+      setError(tr.authEmailRequired);
+      return;
+    }
+    if (!EMAIL_RE.test(trimEmail)) {
       haptic.error();
       setError(tr.authInvalidEmail);
       return;
@@ -103,7 +113,7 @@ export default function ForgotPasswordScreen() {
     }
     if (!newPassword) {
       haptic.error();
-      setError(tr.authWeakPassword);
+      setError(tr.authPasswordRequired);
       return;
     }
     if (newPassword !== repeatPassword) {
@@ -123,7 +133,7 @@ export default function ForgotPasswordScreen() {
       Alert.alert(
         tr.accountPasswordChanged,
         '',
-        [{ text: tr.authLogin, onPress: () => router.replace('/login') }],
+        [{ text: tr.authLogin, onPress: () => router.replace({ pathname: '/login', params: { email: email.trim().toLowerCase() } } as never) }],
       );
     } catch (e: unknown) {
       haptic.error();
@@ -153,6 +163,16 @@ export default function ForgotPasswordScreen() {
     }
   };
 
+  // Крок 2 → «Назад» повертає на крок 1 (змінити адресу), а не з екрана.
+  const backToEmail = () => {
+    setStep(1); setCode(''); setNewPassword(''); setRepeatPassword(''); setError('');
+  };
+  const goBack = () => {
+    if (step === 2) { backToEmail(); return; }
+    if (router.canGoBack()) router.back();
+    else router.replace({ pathname: '/login', params: email.trim() ? { email: email.trim() } : {} } as never);
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg1 }]} />
@@ -160,10 +180,10 @@ export default function ForgotPasswordScreen() {
       <SafeAreaView style={{ flex: 1 }}>
         <View style={st.header}>
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={goBack}
             accessibilityRole="button"
             accessibilityLabel={tr.back}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+            style={{ width: 44, height: 44, justifyContent: 'center' }}>
             <IconSymbol name="chevron.left" size={24} color={c.text} />
           </TouchableOpacity>
         </View>
@@ -223,7 +243,9 @@ export default function ForgotPasswordScreen() {
               </>
             ) : (
               <>
-                <Text style={[st.hint, { color: c.sub }]}>{tr.authCodeSentHint}</Text>
+                <Text accessibilityLiveRegion="polite" style={[st.hint, { color: c.sub }]}>
+                  {tr.uxAuthCodeSentTo.replace('{email}', email.trim().toLowerCase())}
+                </Text>
 
                 <View
               style={[st.card, { backgroundColor: c.card }]}
@@ -240,6 +262,8 @@ export default function ForgotPasswordScreen() {
                       keyboardType="number-pad"
                       textContentType="oneTimeCode"
                       returnKeyType="next"
+                      submitBehavior="submit"
+                      onSubmitEditing={() => newPwdRef.current?.focus()}
                       maxLength={6}
                     />
                   </View>
@@ -249,6 +273,7 @@ export default function ForgotPasswordScreen() {
                     <Text style={[st.fieldLabel, { color: c.sub }]}>{tr.authNewPassword}</Text>
                     <View style={st.passwordRow}>
                       <TextInput
+                        ref={newPwdRef}
                         style={[st.input, { color: c.text, flex: 1 }]}
                         placeholderTextColor={k.text.muted}
                         placeholder="••••••••"
@@ -257,6 +282,8 @@ export default function ForgotPasswordScreen() {
                         secureTextEntry={!showNewPwd}
                         textContentType="newPassword"
                         returnKeyType="next"
+                        submitBehavior="submit"
+                        onSubmitEditing={() => repeatRef.current?.focus()}
                       />
                       <TouchableOpacity
                         onPress={() => setShowNewPwd(v => !v)}
@@ -274,6 +301,7 @@ export default function ForgotPasswordScreen() {
                     <Text style={[st.fieldLabel, { color: c.sub }]}>{tr.authPasswordRepeat}</Text>
                     <View style={st.passwordRow}>
                       <TextInput
+                        ref={repeatRef}
                         style={[st.input, { color: c.text, flex: 1 }]}
                         placeholderTextColor={k.text.muted}
                         placeholder="••••••••"
@@ -314,13 +342,21 @@ export default function ForgotPasswordScreen() {
                   )}
                 </TouchableOpacity>
 
+                {/* Повторне надсилання — одразу на ту саму адресу. */}
                 <TouchableOpacity
                   style={st.linkBtn}
-                  onPress={() => { setStep(1); setCode(''); setNewPassword(''); setRepeatPassword(''); setError(''); }}
+                  onPress={() => void handleSendCode()}
+                  disabled={loading}
                   accessibilityRole="button"
-                  accessibilityLabel={`${tr.authSendCode} (${tr.authEmail})`}
                 >
-                  <Text style={[st.linkText, { color: c.sub }]}>{tr.authSendCode} ({tr.authEmail})</Text>
+                  <Text style={[st.linkText, { color: c.sub }]}>{tr.uxAuthResendCode}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={st.linkBtn}
+                  onPress={backToEmail}
+                  accessibilityRole="button"
+                >
+                  <Text style={[st.linkText, { color: c.sub }]}>{tr.uxAuthChangeEmail}</Text>
                 </TouchableOpacity>
               </>
             )}

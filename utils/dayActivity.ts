@@ -24,6 +24,17 @@ export interface DayActivityBlock {
   startMin: number;
   endMin: number;
   running: boolean;
+  /**
+   * Звідки блок — для правки (utils/dayActivityEdit.ts). id блока НЕ
+   * розбирати: id сесій самі містять двокрапки (`task:<id>-<ts>`).
+   */
+  sourceId?: string;
+  sessionId?: string;
+  /** Повні (не обрізані добою) межі сесії, мс; для таймера — старт і «зараз». */
+  startTs?: number;
+  endTs?: number;
+  /** id таймера в active_timers (лише running). */
+  timerId?: string;
 }
 
 interface TimedSource {
@@ -65,7 +76,12 @@ export function buildDayActivity({ tasks, meetings, timers, day, now }: DayActiv
       // від тривалості (а відкритий запис без тривалості пропускається).
       const end = e.endedAt ? Date.parse(e.endedAt) : start + Math.max(0, e.duration || 0) * 1000;
       const span = clip(start, end, base);
-      if (span) out.push({ id: `${src.id}:${e.id}`, kind, label: src.title, ...span, running: false });
+      if (span) {
+        out.push({
+          id: `${src.id}:${e.id}`, kind, label: src.title, ...span, running: false,
+          sourceId: src.id, sessionId: e.id, startTs: start, endTs: end,
+        });
+      }
     }
   };
   for (const t of tasks) addEntries('task', t);
@@ -75,10 +91,40 @@ export function buildDayActivity({ tasks, meetings, timers, day, now }: DayActiv
     const span = clip(Date.parse(timer.startedAt), now.getTime(), base);
     if (!span) continue;
     const kind: DayActivityKind = timer.taskId ? 'task' : timer.meetingId ? 'meeting' : 'free';
-    out.push({ id: `timer:${timer.id}`, kind, label: timer.label, ...span, running: true });
+    out.push({
+      id: `timer:${timer.id}`, kind, label: timer.label, ...span, running: true,
+      sourceId: timer.taskId ?? timer.meetingId, timerId: timer.id,
+      startTs: Date.parse(timer.startedAt), endTs: now.getTime(),
+    });
   }
 
   return out.sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+}
+
+/**
+ * Який блок мав на увазі дотик у точці `minute` (хвилини доби).
+ *
+ * Ціль дотику блока — не менше 44 pt, а на сітці 36 pt/год це ~73 хв: цілі
+ * сусідніх коротких сесій перекриваються, і «виграє» та, що намальована
+ * пізніше. Тому блок визначає ТОЧКА дотику: спершу той, чий відрізок її
+ * містить (коротший — якщо кілька), інакше найближчий у межах `toleranceMin`.
+ */
+export function pickActivityBlock<T extends Pick<DayActivityBlock, 'startMin' | 'endMin'>>(
+  blocks: readonly T[],
+  minute: number,
+  toleranceMin: number,
+): T | null {
+  let best: T | null = null;
+  let bestScore = Infinity;
+  for (const b of blocks) {
+    const inside = minute >= b.startMin && minute <= b.endMin;
+    const distance = inside ? 0 : Math.min(Math.abs(minute - b.startMin), Math.abs(minute - b.endMin));
+    if (!inside && distance > toleranceMin) continue;
+    // Усередині — менша тривалість точніша; ззовні — менша відстань.
+    const score = inside ? -1e6 + (b.endMin - b.startMin) : distance;
+    if (score < bestScore) { bestScore = score; best = b; }
+  }
+  return best;
 }
 
 /** Сумарні хвилини відстеженого часу (перекриття рахуються один раз). */

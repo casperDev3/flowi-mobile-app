@@ -22,11 +22,11 @@ import { fontFamily } from '@/constants/theme';
  * програмами, тож вкладка «Активність і тренування» показує їхнє зведення і
  * веде туди, а не втягує його в себе.
  */
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  ScrollView,
+  FlatList,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -49,6 +49,8 @@ import { ScrollHeaderProvider } from '@/components/shared/ScrollHeaderSlot';
 import { useHeaderScroll } from '@/hooks/use-header-scroll';
 import type { TitleMenuItem } from '@/components/shared/TitleMenu';
 import { SheetModal } from '@/components/shared/SheetModal';
+import { useUndoToast } from '@/components/shared/UndoToast';
+import { haptic } from '@/utils/haptics';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { sheetSurfaceStyle } from '@/hooks/use-content-width';
 import { useDSTheme } from '@/components/shared/useDSTheme';
@@ -63,7 +65,7 @@ import {
   ACCENT, ACCENT_CAL, ACCENT_MOOD, ACCENT_PULSE, ACCENT_SLEEP, ACCENT_STEPS, ACCENT_WEIGHT,
   type HealthColors, fmtSleep, getHealthColors,
 } from '@/utils/healthTheme';
-import { HealthEntry, getMonthEntries } from '@/utils/healthUtils';
+import { type EntryType, HealthEntry, getMonthEntries, isDerivedAutoId } from '@/utils/healthUtils';
 import { KpiCounter, MeshBackground } from '@/components/ds';
 import { glassOf, glassRim } from '@/components/shared/dsTheme';
 import { AccentIcon } from '@/components/shared/GlassBits';
@@ -101,7 +103,22 @@ export default function HealthHubScreen() {
 
   useScreenView(`health_${tab}`);
 
-  const h = useHealthEntries();
+  const hRaw = useHealthEntries();
+  // HEALTH-QUICK-UNDO: швидкі чипи вкладок (+вода, +кк, +кроки) пишуть миттєво —
+  // відгук і «Скасувати» дає ОДИН тост розділу. Він тут, а не у вкладці, щоб
+  // FAB можна було сховати, поки тост на екрані (інакше «+» лежить на «Скасувати»).
+  const { show: showUndo, element: undoElement, visible: undoVisible } = useUndoToast(true);
+  const quickUnit = (type: EntryType, value: number) =>
+    type === 'water' ? `+${value} мл` : type === 'calories' ? `+${value} кк` : `+${value.toLocaleString()}`;
+  const h = {
+    ...hRaw,
+    addQuick: (type: EntryType, value: number): string => {
+      const id = hRaw.addQuick(type, value);
+      haptic.light();
+      showUndo(`${quickUnit(type, value)} ${tr.uxHealthQuickAdded}`, () => hRaw.removeEntry(id));
+      return id;
+    },
+  };
 
   const [historyOpen, setHistoryOpen] = useState(false);
   const [quickOpen, setQuickOpen] = useState(false);
@@ -121,8 +138,18 @@ export default function HealthHubScreen() {
     setMedsDue(due);
   }, []);
   useEffect(() => { void loadMedsDue(); }, [loadMedsDue, tab]);
+  // ST-HLTH-BADGE-01: повернення з «Ліків» (Stack-екран) — перерахувати бейдж.
+  useFocusEffect(useCallback(() => { void loadMedsDue(); }, [loadMedsDue]));
 
-  const onQuickSubmit = (records: QuickRecord[]) => records.forEach(r => h.addEntry({ type: r.type, value: r.value }));
+  // ST-HLTH-ENTRY-01: тап по рядку журналу — той самий аркуш, вже заповнений.
+  const [editEntry, setEditEntry] = useState<HealthEntry | null>(null);
+  const closeQuick = () => { setQuickOpen(false); setEditEntry(null); };
+  const onQuickSubmit = (records: QuickRecord[], date?: string) => records.forEach(r => h.addEntry({ type: r.type, value: r.value }, date));
+  const onQuickUpdate = (id: string, value: number, date: string) => h.updateEntry(id, { value, date });
+  const openEditEntry = (entry: HealthEntry) => {
+    setHistoryOpen(false);
+    afterModalExit(() => { setEditEntry(entry); setQuickOpen(true); });
+  };
 
   // ─── KPI дня (Omni: великі тонкі числа в шапці) ─────────────────────────────
   // Ті самі h.today / h.cal, що й кільця «Огляду»; до першого читання — нічого
@@ -155,12 +182,13 @@ export default function HealthHubScreen() {
     },
     {
       key: 'profile',
-      label: tr.settings,
-      icon: 'gearshape.fill',
+      // ST-HLTH-MENU-01: пункт веде в профіль — так і підписаний.
+      label: tr.healthProfile,
+      icon: 'person.crop.circle',
       testID: 'health-menu-settings',
       onPress: () => router.push('/health-profile'),
     },
-  ], [tr.history, tr.settings, router]);
+  ], [tr.history, tr.healthProfile, router]);
 
   const headerProps = {
     title: tr.health,
@@ -197,6 +225,9 @@ export default function HealthHubScreen() {
       {/* L5: інсет із useTabBarInset() — він додає висоту ActiveTimersBar,
           коли йде хоч один таймер. Зашите 108 ховало нижню третину кнопки
           під панеллю таймерів, і тап потрапляв у панель. */}
+      {/* HEALTH-FAB-OVERLAP: вкладки дають вмісту низ tabBarInset + FAB-зазор
+          (HEALTH_FAB_CLEARANCE у Nutrition/ActivityTab), щоб «+» не накривав перемикачі. */}
+      {!undoVisible && (
       <View style={[s.fabContainer, { bottom: tabBarInset + 20 }]} pointerEvents="box-none">
         <TouchableOpacity onPress={() => setQuickOpen(true)} activeOpacity={0.85}
           accessibilityRole="button" accessibilityLabel={tr.add}
@@ -205,29 +236,42 @@ export default function HealthHubScreen() {
           <IconSymbol name="plus" size={26} color={t.text.onAction} />
         </TouchableOpacity>
       </View>
+      )}
+      {undoElement}
 
-      <QuickAddSheet visible={quickOpen} onClose={() => setQuickOpen(false)} onSubmit={onQuickSubmit} isDark={isDark} tr={tr} />
+      <QuickAddSheet visible={quickOpen} onClose={closeQuick} onSubmit={onQuickSubmit}
+        editEntry={editEntry} onUpdate={onQuickUpdate} isDark={isDark} tr={tr} />
 
       <HistoryModal open={historyOpen} onClose={() => setHistoryOpen(false)}
         entries={h.entries} activeMonth={activeMonth} setActiveMonth={setActiveMonth}
         onDelete={h.deleteEntry}
+        onEdit={openEditEntry}
         isDark={isDark} c={c} tr={tr} locale={locale} />
     </View>
   );
 }
 
-function HistoryModal({ open, onClose, entries, activeMonth, setActiveMonth, onDelete, isDark: _isDark, c, tr, locale }: {
+/** Типи, які вміє редагувати QuickAddSheet; автодані не правимо — синк перезапише. */
+const EDITABLE_TYPES = new Set(['water', 'calories', 'steps', 'weight', 'pulse', 'sleep']);
+const isEditable = (e: HealthEntry) => EDITABLE_TYPES.has(e.type) && e.note !== '__hk__' && !isDerivedAutoId(e.id);
+
+function HistoryModal({ open, onClose, entries, activeMonth, setActiveMonth, onDelete, onEdit, isDark: _isDark, c, tr, locale }: {
   open: boolean; onClose: () => void; entries: HealthEntry[];
   activeMonth: Date; setActiveMonth: (d: Date) => void;
   /** h.deleteEntry: автоматичний запис ще й потрапляє в тумбстоуни, щоб синк його не повернув. */
   onDelete: (id: string) => void;
+  onEdit: (entry: HealthEntry) => void;
   isDark: boolean; c: HealthColors; tr: any; locale: string;
 }) {
   const { height, isWide } = useResponsive();
   const sheetSurface = sheetSurfaceStyle(height);
   const now = new Date();
   const { t } = useDSTheme();
-  const monthEntries = useMemo(() => getMonthEntries(entries, activeMonth), [entries, activeMonth]);
+  // HEALTH-HISTORY: найновіші згори (порядок сховища після синку — довільний), без стелі в 60.
+  const monthEntries = useMemo(
+    () => [...getMonthEntries(entries, activeMonth)].sort((a, b) => +new Date(b.date) - +new Date(a.date)),
+    [entries, activeMonth],
+  );
   /*
    * Журнал — довідка «збоку» від дашборда: на планшеті він виїжджає панеллю
    * праворуч на всю висоту (SheetModal 'side'), і вкладка лишається видимою
@@ -245,21 +289,30 @@ function HistoryModal({ open, onClose, entries, activeMonth, setActiveMonth, onD
               <MonthPicker month={activeMonth} onChange={setActiveMonth} months={tr.months}
                 accentColor={ACCENT} textColor={c.text} subColor={c.sub} dimColor={c.dim} borderColor={c.border} />
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} style={isWide ? { flex: 1 } : { maxHeight: height * 0.58 }}>
-              {monthEntries.length === 0 ? (
+            <FlatList
+              data={monthEntries}
+              keyExtractor={e => e.id}
+              showsVerticalScrollIndicator={false}
+              style={isWide ? { flex: 1 } : { maxHeight: height * 0.58 }}
+              contentContainerStyle={{ gap: 8, paddingBottom: 16 }}
+              initialNumToRender={20}
+              ListEmptyComponent={
                 <View style={{ alignItems: 'center', paddingVertical: 32 }}>
                   <AccentIcon isDark={_isDark} icon="heart.fill" accent="coral" size="lg" />
                   <Text style={{ color: c.sub, fontSize: 15, marginTop: 12, fontFamily: fontFamily.semibold }}>{tr.noEntriesYet}</Text>
                 </View>
-              ) : (
-                <View style={{ gap: 8, paddingBottom: 16 }}>
-                  {monthEntries.slice(0, 60).map(entry => {
+              }
+              renderItem={({ item: entry }) => {
                     const d = new Date(entry.date);
                     const dayStr = isSameDay(d, now) ? tr.today : d.toLocaleDateString(locale, { day: 'numeric', month: 'short' });
                     const timeStr = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
                     const cfg = getEntryCfg(entry, tr);
+                    const editable = isEditable(entry);
                     return (
-                      <View key={entry.id} style={[s.historyCard, { backgroundColor: glassOf(t).surfaceSubtle }]}>
+                      <TouchableOpacity activeOpacity={0.8} disabled={!editable} onPress={() => onEdit(entry)}
+                        accessibilityRole={editable ? 'button' : undefined}
+                        accessibilityLabel={editable ? `${tr.edit}: ${cfg.typeLabel} ${cfg.valueStr}` : undefined}
+                        style={[s.historyCard, { backgroundColor: glassOf(t).surfaceSubtle }]}>
                         <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: cfg.color + '20', alignItems: 'center', justifyContent: 'center' }}>
                           <IconSymbol name={cfg.icon as any} size={16} color={cfg.color} />
                         </View>
@@ -281,12 +334,10 @@ function HistoryModal({ open, onClose, entries, activeMonth, setActiveMonth, onD
                           style={s.deleteBtn}>
                           <IconSymbol name="trash" size={16} color={c.sub} />
                         </TouchableOpacity>
-                      </View>
+                      </TouchableOpacity>
                     );
-                  })}
-                </View>
-              )}
-            </ScrollView>
+              }}
+            />
           </View>
     </SheetModal>
   );
@@ -309,6 +360,8 @@ function getEntryCfg(entry: HealthEntry, tr: any) {
     case 'sleep_rem':    return { icon: 'moon.fill',         color: ACCENT_SLEEP,  typeLabel: tr.hautoSleepRem,   valueStr: fmtSleep(entry.value) };
     case 'sleep_light':  return { icon: 'moon.fill',         color: ACCENT_SLEEP,  typeLabel: tr.hautoSleepLight, valueStr: fmtSleep(entry.value) };
     case 'sleep_awake':  return { icon: 'moon.fill',         color: ACCENT_SLEEP,  typeLabel: tr.hautoSleepAwake, valueStr: fmtSleep(entry.value) };
+    // HEALTH-HISTORY: настрій мав підпис «—»; тепер «Настрій N/5».
+    case 'mood':         return { icon: 'heart.fill',        color: ACCENT_MOOD,   typeLabel: tr.mood,     valueStr: `${tr.mood} ${entry.value}/5` };
     default:             return { icon: 'heart.fill',        color: ACCENT_MOOD,   typeLabel: '—',         valueStr: String(entry.value) };
   }
 }

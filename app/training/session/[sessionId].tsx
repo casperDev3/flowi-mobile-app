@@ -195,11 +195,33 @@ export default function TrainingSessionScreen() {
       title={title}
       groupId={groupId || undefined}
       groupName={session?.groupName || group?.name}
-      actions={open && draft?.startedAt ? <ElapsedClock c={c} startedAt={draft.startedAt} /> : undefined}>
+      actions={open && draft?.startedAt ? <ElapsedClock c={c} startedAt={draft.startedAt} /> : undefined}
+      // ST-TRN-SES-01: таймер відпочинку, «Завершити» і помилка — закріплені під
+      // прокруткою, а не в самому кінці довгого списку підходів.
+      footer={open && draft ? (
+        <View style={{ gap: 10 }}>
+          {error ? <Notice c={c} text={error} tone="error" /> : null}
+          {restEndsAt ? (
+            <RestTimerBar
+              c={c}
+              endsAt={restEndsAt}
+              onAdd={() => setRestEndsAt(t => (t ?? Date.now()) + 30_000)}
+              onSkip={() => setRestEndsAt(null)}
+              onDone={() => { setRestEndsAt(null); haptic.medium(); }}
+            />
+          ) : null}
+          <PrimaryButton
+            label={tr.tgFinish}
+            icon="flag.checkered"
+            disabled={counts.done === 0}
+            onPress={() => setFinishOpen(true)}
+          />
+        </View>
+      ) : undefined}>
       {sessionsApi.failed ? (
         <Notice c={c} text={tr.loadErrorBody} tone="error" onRetry={() => { void sessionsApi.reload(); }} retryLabel={tr.loadErrorRetry} />
       ) : null}
-      {error ? <Notice c={c} text={error} tone="error" /> : null}
+      {error && !(open && draft) ? <Notice c={c} text={error} tone="error" /> : null}
 
       {session ? (
         <Card c={c} style={{ marginBottom: 8 }}>
@@ -255,21 +277,6 @@ export default function TrainingSessionScreen() {
 
       {open && draft ? (
         <View style={{ marginTop: 16, gap: 10 }}>
-          {restEndsAt ? (
-            <RestTimerBar
-              c={c}
-              endsAt={restEndsAt}
-              onAdd={() => setRestEndsAt(t => (t ?? Date.now()) + 30_000)}
-              onSkip={() => setRestEndsAt(null)}
-              onDone={() => { setRestEndsAt(null); haptic.medium(); }}
-            />
-          ) : null}
-          <PrimaryButton
-            label={tr.tgFinish}
-            icon="flag.checkered"
-            disabled={counts.done === 0}
-            onPress={() => setFinishOpen(true)}
-          />
           <PrimaryButton label={tr.tgSkipSession} variant="soft" color={TG_ERR} onPress={confirmSkip} busy={busy && !finishOpen} />
         </View>
       ) : null}

@@ -153,6 +153,8 @@ export const WEB_TO_MOBILE_ROUTES: readonly (readonly [web: string, mobile: stri
   ['/training/[groupId]/settings', '/training/[groupId]'],
   ['/training/join', '/training-invite'],
   ['/training/session/[sessionId]', '/training/session/[sessionId]'],
+  ['/work-teams', '/work-teams'],
+  ['/work-teams/[workTeamId]', '/work-teams'],
   ['/workouts', '/workouts'],
 ];
 

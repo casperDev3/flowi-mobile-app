@@ -182,6 +182,11 @@
             {
               "scheme": "https",
               "host": "app.flowi.com.ua",
+              "pathPrefix": "/work-teams"
+            },
+            {
+              "scheme": "https",
+              "host": "app.flowi.com.ua",
               "pathPrefix": "/workouts"
             }
           ],

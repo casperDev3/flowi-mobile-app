@@ -78,6 +78,8 @@
     { "web": "/training/[groupId]/settings", "mobile": "/training/[groupId]" },
     { "web": "/training/join", "mobile": "/training-invite" },
     { "web": "/training/session/[sessionId]", "mobile": "/training/session/[sessionId]" },
+    { "web": "/work-teams", "mobile": "/work-teams" },
+    { "web": "/work-teams/[workTeamId]", "mobile": "/work-teams" },
     { "web": "/workouts", "mobile": "/workouts" }
   ],
   "cases": [

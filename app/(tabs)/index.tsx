@@ -1,3 +1,4 @@
+import { useAndroidBottomPad } from '@/hooks/use-android-nav-inset';
 import { copyMeeting } from '@/utils/meetingSharing';
 import { Atlas } from '@/constants/atlas';
 import { AdSlot } from '@/components/advertising/Advertising';
@@ -172,6 +173,8 @@ import { formatClock, formatDuration } from '@/utils/durationFormat';
 import { fontFamily, radius } from '@/constants/theme';
 import { BentoArrowButton, BentoCard, KpiCounter, MeshBackground, SectionTabs } from '@/components/ds';
 import { glassOf, glassRim, dsGlass } from '@/components/shared/dsTheme';
+import { formatDurationShort } from '@/utils/uiLang';
+import { showActionMenu } from '@/utils/actionMenu';
 
 
 /**
@@ -207,6 +210,7 @@ const FIRST_LOAD_OTHER_KEYS: readonly string[] = ['projects', 'meetings', 'task_
 
 export default function TasksScreen() {
   const tabBarInset = useTabBarInset();
+  const androidSheetPad = useAndroidBottomPad();
   const headerScroll = useHeaderScroll();
   const resetHeaderScroll = headerScroll.reset;
   const { width, height, isMedium, isWide } = useResponsive();
@@ -2569,9 +2573,7 @@ export default function TasksScreen() {
                       const isPast = phase === 'past';
                       const isNow = phase === 'current';
                       const dFmt = tr.today;
-                      const dur = mtg.durationMinutes >= 60
-                        ? `${Math.floor(mtg.durationMinutes / 60)}г${mtg.durationMinutes % 60 ? ` ${mtg.durationMinutes % 60}хв` : ''}`
-                        : `${mtg.durationMinutes} хв`;
+                      const dur = formatDurationShort(mtg.durationMinutes, lang);
                       return (
                         <TouchableOpacity key={mtg.id} onPress={() => openMeetingView(mtg)} activeOpacity={0.75}>
                           <View style={{ borderRadius: Atlas.radius.large, paddingVertical: 8, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8, overflow: 'hidden', opacity: isPast ? 0.5 : 1, backgroundColor: t.surface.subtle }}>
@@ -2977,7 +2979,7 @@ export default function TasksScreen() {
       {/* ─── Filter & Sort Bottom Sheet ─── */}
       <Modal visible={showFilterSheet} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setShowFilterSheet(false)}>
         <Pressable accessible={false} style={s.overlay} onPress={() => setShowFilterSheet(false)}>
-          <Pressable onPress={e => e.stopPropagation()} accessible={false} style={[s.sheetWrapper, sheetColumnStyle(isWide)]}>
+          <Pressable onPress={e => e.stopPropagation()} accessible={false} style={[s.sheetWrapper, sheetColumnStyle(isWide), androidSheetPad]}>
             <View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: c.sheet, ...glassRim(t, 'strong') }]}>
               <OverlayMaterial isDark={isDark} />
               <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
@@ -3137,7 +3139,7 @@ export default function TasksScreen() {
       <Modal visible={showCal} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setShowCal(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <Pressable accessible={false} style={s.overlay} onPress={() => setShowCal(false)}>
-            <Pressable onPress={e => e.stopPropagation()} accessible={false} style={[s.sheetWrapper, sheetColumnStyle(isWide)]}>
+            <Pressable onPress={e => e.stopPropagation()} accessible={false} style={[s.sheetWrapper, sheetColumnStyle(isWide), androidSheetPad]}>
               <View style={[s.sheet, { maxHeight: height * 0.88, backgroundColor: c.sheet, ...glassRim(t, 'strong') }]}>
                 <OverlayMaterial isDark={isDark} />
                 <View style={s.handleRow}>

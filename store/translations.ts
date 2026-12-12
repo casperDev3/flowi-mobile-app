@@ -1012,6 +1012,33 @@ export interface Translations {
   balanceTrend: string;
   currentBalance: string;
   noData: string;
+  statsPeriod3Months: string;
+  statsPeriodAll: string;
+  statsRangeStart: string;
+  statsRangeEnd: string;
+  statsNow: string;
+  statsByDaysWeek: string;
+  statsByMonths3: string;
+  statsByMonthsYear: string;
+  statsCurrentMonth: string;
+  statsIncomeVsExpense: string;
+  statsSaved: string;
+  statsQuick: string;
+  statsTxCount: string;
+  statsAvgPerDay: string;
+  statsLargestExpense: string;
+  statsByWeekday: string;
+  statsByCategory: string;
+  statsNoExpenses: string;
+  statsNoIncome: string;
+  statsOthers: string;
+  statsPickRangeEnd: string;
+  statsThousandsSuffix: string;
+  piggyOfTotalGoal: string;
+  piggySaved: string;
+  piggyGoal: string;
+  piggyEmptyHint: string;
+  piggyRemaining: string;
 
   // Apple Health
   grantAccess: string;
@@ -2140,6 +2167,31 @@ export interface Translations {
   commentsDeleteConfirm: string;
   commentsSaveEdit: string;
   commentsCancelEdit: string;
+  // Модерація коментарів (App Review 1.2): скарга й блокування автора
+  commentsReportAction: string;
+  commentsBlockAction: string;
+  commentsReportTitle: string;
+  commentsReportMessage: string;
+  commentsReportReasonSpam: string;
+  commentsReportReasonAbuse: string;
+  commentsReportReasonInappropriate: string;
+  commentsReportReasonOther: string;
+  commentsReportSent: string;
+  commentsReportFailed: string;
+  commentsReportBugTitle: string;
+  commentsBlockTitle: string;
+  commentsBlockMessage: string;
+  commentsBlockOwnerHint: string;
+  commentsBlockDone: string;
+  commentsHiddenBlocked: string;
+  commentsShowHidden: string;
+  commentsHideHidden: string;
+  commentsUnblockAction: string;
+  blockedUsersTitle: string;
+  blockedUsersEmpty: string;
+  blockedUsersPick: string;
+  blockedUsersUnblockConfirm: string;
+  blockedUsersUnblockMessage: string;
 
   // Стрічка активності проєкту (§4.6)
   projectActivityTitle: string;
@@ -4555,6 +4607,33 @@ const uk: Translations = {
   balanceTrend: 'Тренд балансу',
   currentBalance: 'Поточний баланс',
   noData: 'Немає даних',
+  statsPeriod3Months: '3 Міс',
+  statsPeriodAll: 'Все',
+  statsRangeStart: 'Початок',
+  statsRangeEnd: 'Кінець',
+  statsNow: 'Зараз',
+  statsByDaysWeek: 'По днях (тиждень)',
+  statsByMonths3: 'По місяцях (3 міс)',
+  statsByMonthsYear: 'По місяцях (рік)',
+  statsCurrentMonth: 'Поточний місяць',
+  statsIncomeVsExpense: 'Доходи / Витрати',
+  statsSaved: 'Заощаджено',
+  statsQuick: 'Швидка статистика',
+  statsTxCount: 'Транзакцій',
+  statsAvgPerDay: 'Сер/день',
+  statsLargestExpense: 'Найбільша витрата',
+  statsByWeekday: 'Витрати по днях тижня',
+  statsByCategory: 'За категоріями',
+  statsNoExpenses: 'Витрат немає',
+  statsNoIncome: 'Доходів немає',
+  statsOthers: 'інших',
+  statsPickRangeEnd: 'Оберіть кінець діапазону',
+  statsThousandsSuffix: 'к',
+  piggyOfTotalGoal: 'від загальної мети',
+  piggySaved: 'Накопичено',
+  piggyGoal: 'Мета',
+  piggyEmptyHint: 'Натисніть +, щоб створити ціль',
+  piggyRemaining: 'Залишилось',
 
   grantAccess: 'Надати доступ',
 
@@ -5561,6 +5640,30 @@ const uk: Translations = {
   commentsDeleteConfirm: 'Видалити цей коментар?',
   commentsSaveEdit: 'Зберегти',
   commentsCancelEdit: 'Скасувати',
+  commentsReportAction: 'Поскаржитися',
+  commentsBlockAction: 'Заблокувати',
+  commentsReportTitle: 'Поскаржитися на коментар',
+  commentsReportMessage: 'Оберіть причину скарги',
+  commentsReportReasonSpam: 'Спам',
+  commentsReportReasonAbuse: 'Образи чи цькування',
+  commentsReportReasonInappropriate: 'Неприйнятний вміст',
+  commentsReportReasonOther: 'Інше',
+  commentsReportSent: 'Дякуємо, скаргу надіслано. Ми розглянемо її протягом 24 годин.',
+  commentsReportFailed: 'Не вдалося надіслати скаргу. Спробуйте ще раз.',
+  commentsReportBugTitle: 'Скарга на коментар',
+  commentsBlockTitle: 'Заблокувати {name}?',
+  commentsBlockMessage: 'Ви більше не бачитимете коментарів цього користувача, а ми отримаємо скаргу на його вміст. Розблокувати можна в Налаштуваннях → Акаунт → Заблоковані користувачі.',
+  commentsBlockOwnerHint: 'Як власник проєкту, ви також можете видалити цього учасника з проєкту: Налаштування проєкту → Учасники.',
+  commentsBlockDone: 'Користувача заблоковано. Його коментарі приховано.',
+  commentsHiddenBlocked: 'Приховано коментарів від заблокованих користувачів: {count}',
+  commentsShowHidden: 'Показати',
+  commentsHideHidden: 'Сховати',
+  commentsUnblockAction: 'Розблокувати',
+  blockedUsersTitle: 'Заблоковані користувачі',
+  blockedUsersEmpty: 'Ви нікого не заблокували.',
+  blockedUsersPick: 'Оберіть користувача, щоб розблокувати його.',
+  blockedUsersUnblockConfirm: 'Розблокувати {name}?',
+  blockedUsersUnblockMessage: 'Ви знову бачитимете коментарі цього користувача.',
 
   projectActivityTitle: 'Активність',
   projectActivityEmpty: 'Поки що немає активності',
@@ -8085,6 +8188,33 @@ const en: Translations = {
   balanceTrend: 'Balance Trend',
   currentBalance: 'Current balance',
   noData: 'No data',
+  statsPeriod3Months: '3 mo',
+  statsPeriodAll: 'All',
+  statsRangeStart: 'Start',
+  statsRangeEnd: 'End',
+  statsNow: 'Now',
+  statsByDaysWeek: 'By day (week)',
+  statsByMonths3: 'By month (3 mo)',
+  statsByMonthsYear: 'By month (year)',
+  statsCurrentMonth: 'This month',
+  statsIncomeVsExpense: 'Income / Expenses',
+  statsSaved: 'Saved',
+  statsQuick: 'Quick stats',
+  statsTxCount: 'Transactions',
+  statsAvgPerDay: 'Avg/day',
+  statsLargestExpense: 'Largest expense',
+  statsByWeekday: 'Expenses by weekday',
+  statsByCategory: 'By category',
+  statsNoExpenses: 'No expenses',
+  statsNoIncome: 'No income',
+  statsOthers: 'more',
+  statsPickRangeEnd: 'Select end date',
+  statsThousandsSuffix: 'k',
+  piggyOfTotalGoal: 'of total goal',
+  piggySaved: 'Saved',
+  piggyGoal: 'Goal',
+  piggyEmptyHint: 'Tap + to create a goal',
+  piggyRemaining: 'Remaining',
 
   grantAccess: 'Grant Access',
 
@@ -9091,6 +9221,30 @@ const en: Translations = {
   commentsDeleteConfirm: 'Delete this comment?',
   commentsSaveEdit: 'Save',
   commentsCancelEdit: 'Cancel',
+  commentsReportAction: 'Report',
+  commentsBlockAction: 'Block',
+  commentsReportTitle: 'Report comment',
+  commentsReportMessage: 'Why are you reporting this comment?',
+  commentsReportReasonSpam: 'Spam',
+  commentsReportReasonAbuse: 'Abuse or harassment',
+  commentsReportReasonInappropriate: 'Inappropriate content',
+  commentsReportReasonOther: 'Other',
+  commentsReportSent: 'Thank you, your report has been sent. We will review it within 24 hours.',
+  commentsReportFailed: 'Could not send the report. Please try again.',
+  commentsReportBugTitle: 'Comment report',
+  commentsBlockTitle: 'Block {name}?',
+  commentsBlockMessage: 'You will no longer see comments from this user, and we will receive a report about their content. You can unblock them in Settings → Account → Blocked users.',
+  commentsBlockOwnerHint: 'As the project owner, you can also remove this member from the project: Project settings → Members.',
+  commentsBlockDone: 'User blocked. Their comments are now hidden.',
+  commentsHiddenBlocked: 'Hidden comments from blocked users: {count}',
+  commentsShowHidden: 'Show',
+  commentsHideHidden: 'Hide',
+  commentsUnblockAction: 'Unblock',
+  blockedUsersTitle: 'Blocked users',
+  blockedUsersEmpty: 'You have not blocked anyone.',
+  blockedUsersPick: 'Choose a user to unblock.',
+  blockedUsersUnblockConfirm: 'Unblock {name}?',
+  blockedUsersUnblockMessage: 'You will see comments from this user again.',
 
   projectActivityTitle: 'Activity',
   projectActivityEmpty: 'No activity yet',

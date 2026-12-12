@@ -1,3 +1,4 @@
+import { useAndroidBottomPad } from '@/hooks/use-android-nav-inset';
 import { Atlas } from '@/constants/atlas';
 import React, { useContext, useEffect, useState } from 'react';
 import {
@@ -28,6 +29,7 @@ import { TimeSlotPicker } from '@/components/shared/TimeSlotPicker';
 import { MEETING_DURATION_PRESETS } from '@/utils/meetingReschedule';
 import { ClientChips } from '@/components/clients/ClientChips';
 import { projectClientId, type Client } from '@/utils/clients';
+import { formatDurationShort } from '@/utils/uiLang';
 
 // ─── Exported types ────────────────────────────────────────────────────────────
 
@@ -234,6 +236,7 @@ export function MeetingFormSheet({
   const sheetSurface = useSheetSurface();
   const insets = useSheetInsets();
   const { isWide } = useResponsive();
+  const androidSheetPad = useAndroidBottomPad();
 
   // DS v2: аркуш — surface.elevated, поля й чипи — surface.subtle без рамок,
   // вибраний чип — action.primary. Колір зустрічі (fColor) — лише як мітка.
@@ -390,7 +393,7 @@ export function MeetingFormSheet({
         {/* Відступ зверху — безпечна зона: аркуш не заїжджає під статус-бар
             (statusBarTranslucent). На iPad — form sheet ~600pt по центру. */}
         <Pressable accessible={false} style={[s.overlay, { backgroundColor: t.surface.overlay, paddingTop: insets.top + 8 }]} onPress={onClose}>
-          <Pressable onPress={e => e.stopPropagation()} style={[s.wrapper, isWide ? s.wrapperWide : null]} accessible={false} accessibilityViewIsModal importantForAccessibility="yes">
+          <Pressable onPress={e => e.stopPropagation()} style={[s.wrapper, isWide ? s.wrapperWide : null, androidSheetPad]} accessible={false} accessibilityViewIsModal importantForAccessibility="yes">
             <View
               style={[s.sheet, sheetSurface, { backgroundColor: c.sheet, ...glassRimFor(c.sheet, 'strong') }]}>
               {/* Layout System v2.4: «брудне скло» — блюр + зерно під заливкою. */}
@@ -429,7 +432,7 @@ export function MeetingFormSheet({
                       {[
                         fDate ? new Date(fDate + 'T00:00').toLocaleDateString(isUk ? 'uk-UA' : 'en-US', { weekday: 'short', day: 'numeric', month: 'short' }) : null,
                         fTime || null,
-                        fDuration >= 60 ? `${Math.floor(fDuration / 60)}г${fDuration % 60 ? `${fDuration % 60}хв` : ''}` : `${fDuration}хв`,
+                        formatDurationShort(fDuration, isUk ? 'uk' : 'en'),
                         fLocation || null,
                         fRepeat ? '↻' : null,
                       ].filter(Boolean).join(' · ')}

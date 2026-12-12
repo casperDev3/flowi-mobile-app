@@ -1,3 +1,4 @@
+import { useAndroidBottomPad } from '@/hooks/use-android-nav-inset';
 import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -24,6 +25,7 @@ import { fontFamily } from '@/constants/theme';
 
 import { EntryType } from '@/utils/healthUtils';
 import { useSheetSurface } from '@/hooks/use-content-width';
+import { formatSteps } from '@/utils/uiLang';
 
 export interface NewEntryPayload {
   type: EntryType; value: number; note?: string;
@@ -56,6 +58,7 @@ export function HealthEntryModal({ modalKey, onClose, onSubmit, isDark, tr }: {
   const gs = healthGlassStyles(isDark);
   const k = dsTokensFor(c);
   const sheetSurface = useSheetSurface();
+  const androidSheetPad = useAndroidBottomPad();
   const wm = useWideModal();
   const [val, setVal] = useState('');
   const [val2, setVal2] = useState('');
@@ -91,7 +94,7 @@ export function HealthEntryModal({ modalKey, onClose, onSubmit, isDark, tr }: {
         <Pressable accessible={false} style={[s.overlay, wm.overlay]} onPress={onClose}>
           <Pressable
             onPress={e => e.stopPropagation()}
-            style={[s.sheetWrapper, wm.column]}
+            style={[s.sheetWrapper, wm.column, androidSheetPad]}
             accessible={false}
             accessibilityViewIsModal
             importantForAccessibility="yes"
@@ -201,7 +204,7 @@ export function HealthEntryModal({ modalKey, onClose, onSubmit, isDark, tr }: {
                   accessibilityLabel={tr.steps}
                   keyboardType="number-pad" autoFocus
                   style={[s.bigInput, { color: c.text, backgroundColor: c.dim }]} />
-                <Presets values={[1000, 3000, 5000, 10000]} val={val} setVal={setVal} color={ACCENT_STEPS} c={c} fmt={st => (st >= 1000 ? `${st / 1000}т` : String(st))} />
+                <Presets values={[1000, 3000, 5000, 10000]} val={val} setVal={setVal} color={ACCENT_STEPS} c={c} fmt={st => formatSteps(st)} />
               </>}
 
               {modalKey === 'pulse' && <>

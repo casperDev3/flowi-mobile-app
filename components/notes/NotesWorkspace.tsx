@@ -21,7 +21,7 @@
  */
 import { openRecordMove, RECORD_MOVE_AFTER_CLOSE_MS } from '@/components/shared/RecordMoveSheet';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AdSlot } from '@/components/advertising/Advertising';
@@ -222,6 +222,15 @@ export function NotesWorkspace({
   const editorFullscreen = !!selected && !split;
   useEffect(() => { onEditorFullscreenChange?.(editorFullscreen); }, [editorFullscreen, onEditorFullscreenChange]);
   useEffect(() => () => { onEditorFullscreenChange?.(false); }, [onEditorFullscreenChange]);
+  // Android: апаратна «Назад» у повноекранному редакторі (телефон) повертає до
+  // списку, а не закриває весь екран нотаток. Чернетка зберігається, як і за «←».
+    const backCloseRef = useRef(closeEditor);
+  backCloseRef.current = closeEditor;
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !editorFullscreen) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { backCloseRef.current(); return true; });
+    return () => sub.remove();
+  }, [editorFullscreen]);
 
   const add = () => {
     if (!canCreate || !ready || readError) return;
@@ -427,7 +436,7 @@ export function NotesWorkspace({
   // чернетка живе в сесії й переживає поворот екрана.
   if (selected && !split) {
     return (
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={[s.root, { backgroundColor: c.bg }]}>
         {readErrorBlock}
         <View style={[s.panes, { paddingBottom: Math.max(insets.bottom, projectId ? tabBarInset : 0, 12) }]}>
@@ -561,7 +570,7 @@ export function NotesWorkspace({
   const addDisabled = !ready || readError || busy;
 
   const listZone = (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       style={[s.root, { backgroundColor: c.bg }]}>
       {readErrorBlock}
       <View style={[s.panes, { paddingBottom: Math.max(insets.bottom, projectId ? tabBarInset : 0, 12) }]}>

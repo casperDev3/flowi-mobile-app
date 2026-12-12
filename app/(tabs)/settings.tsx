@@ -1,3 +1,4 @@
+import { useAndroidBottomPad } from '@/hooks/use-android-nav-inset';
 import { Atlas } from '@/constants/atlas';
 import { brandMark } from '@/constants/brand';
 import { OverlayMaterial } from '@/components/ds/OverlayMaterial';
@@ -45,6 +46,7 @@ import { wideModalStyles } from '@/components/finance/wideModal';
 import { MasonryColumns, type MasonryEntry } from '@/components/shared/MasonryColumns';
 import { ProfileCard } from '@/components/settings/ProfileCard';
 import { AnalyticsConsentCard } from '@/components/settings/AnalyticsConsentCard';
+import { donationsEnabled, feedbackMailUrl, legalLinks, legalUrl, rateAppUrl } from '@/utils/legalLinks';
 import { ToolTiles } from '@/components/settings/ToolTiles';
 import { settingsColumnCount, settingsSectionLayout, type SettingsSectionId } from '@/components/settings/model';
 import { fontFamily, type GlassAccent } from '@/constants/theme';
@@ -54,6 +56,8 @@ import { AppHeader } from '@/components/shared/AppHeader';
 import { useHeaderScroll } from '@/hooks/use-header-scroll';
 import { useUnreadNotificationsCount } from '@/components/notifications/use-notification-center';
 import { glassOf, glassRimFor } from '@/components/shared/dsTheme';
+import { openBlockedUsersMenu } from '@/components/settings/blockedUsersMenu';
+import { useBlockedUsers } from '@/store/comment-moderation';
 
 /**
  * Натискання рядка йде через один спільний колбек, а маршрут приходить
@@ -92,6 +96,7 @@ const TOOL_ROWS: readonly {
 
 export default function SettingsScreen() {
   const contentWidth = useContentWidth();
+  const androidSheetPad = useAndroidBottomPad();
   // NAT-01: стеля аркуша — ЧИСЛО від висоти вікна; відсоток від батька з
   // height:auto у Yoga не резолвиться і обмеження просто зникає.
   const sheetSurface = useSheetSurface();
@@ -112,6 +117,7 @@ export default function SettingsScreen() {
   const { lang, setLang, tr } = useI18n();
   const { online } = useAppMode();
   const { user, status, logout } = useAuth();
+  const blockedUsers = useBlockedUsers();
   const { syncNow, state: syncState, lastSyncAt, pendingCount } = useSync();
   // Лічильник біля рядка «Модулі інтерфейсу»: скільки розділів зараз
   // приховано. Без нього вимкнений місяць тому модуль просто «зник».
@@ -516,8 +522,8 @@ export default function SettingsScreen() {
                 last={false}
               />
               {/* SETTINGS-DEAD-ROWS: «Надіслати відгук» веде в той самий
-                  екран звернень (вкладка «Баги»), а «Оцінити додаток»
-                  сховано, доки немає посилання на стор. */}
+                  екран звернень (вкладка «Баги»), «Оцінити додаток» — сторінка
+                  застосунку в сторі (utils/legalLinks.rateAppUrl). */}
               <SettingRow
                 icon="paperplane.fill"
                 iconColor="#4F7CF7"
@@ -530,6 +536,16 @@ export default function SettingsScreen() {
                 last={false}
               />
               <SettingRow
+                icon="star.fill"
+                iconColor="#F6B93B"
+                label={tr.rateApp}
+                onPress={() => void Linking.openURL(rateAppUrl())}
+                text={c.text}
+                sub={c.sub}
+                border={c.border}
+                last={!donationsEnabled()}
+              />
+              {donationsEnabled() && <SettingRow
                 icon="heart.fill"
                 iconColor="#E8543F"
                 label={tr.donate}
@@ -540,7 +556,7 @@ export default function SettingsScreen() {
                 sub={c.sub}
                 border={c.border}
                 last
-              />
+              />}
             </SettingsCard>
             <AdvertisingSettings />
             {/* rc1: згода на анонімну статистику — синхронізується з вебом. */}
@@ -560,7 +576,7 @@ export default function SettingsScreen() {
               />
             </BentoCard>
             {/* Правові посилання — рядком-футером під карткою розділу. */}
-            <View style={st.links}>{[['privacy', lang === 'en' ? 'Privacy' : 'Приватність'], ['terms', lang === 'en' ? 'Terms' : 'Умови'], ['contact', lang === 'en' ? 'Contact' : 'Контакти']].map(([path, label]) => <TouchableOpacity key={path} accessibilityRole="link" onPress={() => void Linking.openURL(`${LEGAL_WEB_ORIGIN}/${path}`)} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: c.text }}>{label}</Text></TouchableOpacity>)}</View>
+            <View style={st.links}>{legalLinks(lang).map(({ page, label }) => <TouchableOpacity key={page} accessibilityRole="link" onPress={() => void Linking.openURL(legalUrl(page, lang))} style={{ minHeight: 44, justifyContent: 'center' }}><Text style={{ color: c.text }}>{label}</Text></TouchableOpacity>)}</View>
           </View>
         );
       case 'account':
@@ -604,6 +620,18 @@ export default function SettingsScreen() {
                   last={false}
                 />
               )}
+              {/* Заблоковані автори коментарів (App Review 1.2) — розблокування. */}
+              <SettingRow
+                icon="hand.raised"
+                iconColor="#E8543F"
+                label={tr.blockedUsersTitle}
+                value={blockedUsers.length ? String(blockedUsers.length) : undefined}
+                onPress={() => openBlockedUsersMenu(blockedUsers, tr)}
+                text={c.text}
+                sub={c.sub}
+                border={c.border}
+                last={false}
+              />
               <TouchableOpacity accessibilityRole="button" onPress={() => void handleLogout(true)} style={st.row}>
                 <Text style={[st.rowLabel, { color: c.text }]}>{lang === 'en' ? 'Sign out all devices' : 'Вийти з усіх пристроїв'}</Text>
               </TouchableOpacity>
@@ -718,7 +746,7 @@ export default function SettingsScreen() {
               onPress={e => e.stopPropagation()}
               accessible={false}
               accessibilityViewIsModal
-              style={[st.sheetWrapper, wm.column]}>
+              style={[st.sheetWrapper, wm.column, androidSheetPad]}>
               <View style={[st.sheet, sheetSurface, { backgroundColor: c.sheet, ...glassRimFor(c.sheet, 'strong') }]}>
                 <OverlayMaterial isDark={isDark} />
                 <View style={st.handleRow}>
@@ -765,7 +793,7 @@ export default function SettingsScreen() {
               onPress={e => e.stopPropagation()}
               accessible={false}
               accessibilityViewIsModal
-              style={[st.sheetWrapper, wm.column]}>
+              style={[st.sheetWrapper, wm.column, androidSheetPad]}>
               <View style={[st.sheet, sheetSurface, { backgroundColor: c.sheet, ...glassRimFor(c.sheet, 'strong') }]}>
                 <OverlayMaterial isDark={isDark} />
                 <View style={st.handleRow}>

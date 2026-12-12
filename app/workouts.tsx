@@ -23,7 +23,7 @@ import { dateKeyOf, parseDateKey } from '@/utils/subscriptions';
 import { AppHeader } from '@/components/shared/AppHeader';
 import { HeaderButton } from '@/components/shared/ScreenHeader';
 import { useColorScheme } from '@/hooks/use-color-scheme';
-import { requestNotificationPermissions } from '@/store/notifications';
+import { ensureReminderChannel, REMINDER_CHANNEL_ID, requestNotificationPermissions } from '@/store/notifications';
 import { loadDataResult, retryStorageRead } from '@/store/storage';
 import { saveSynced } from '@/store/synced-storage';
 import { isSameDay } from '@/utils/dateUtils';
@@ -31,6 +31,7 @@ import { formatDuration } from '@/utils/durationFormat';
 import { Layout } from '@/constants/tokens';
 import { useResponsive, useScreenWidth } from '@/hooks/use-responsive';
 import { useI18n } from '@/store/i18n';
+import { getUiLang, unitLabel } from '@/utils/uiLang';
 import { LoadErrorNotice } from '@/components/health/HealthNotices';
 import { getHealthDSColors } from '@/components/health/palette';
 import { fontFamily, shadow } from '@/constants/theme';
@@ -790,8 +791,8 @@ const ExerciseRow = React.memo(function ExerciseRow({ ex, c, isDark, onEdit, onD
           {[
             ex.muscleGroup,
             ex.sets && ex.reps ? `${ex.sets}×${ex.reps}` : null,
-            ex.weightKg ? `${ex.weightKg} кг` : null,
-            ex.restSec ? `відпочинок ${ex.restSec}с` : null,
+            ex.weightKg ? `${ex.weightKg} ${unitLabel('кг')}` : null,
+            ex.restSec ? `${getUiLang() === 'en' ? 'rest' : 'відпочинок'} ${ex.restSec}${unitLabel('с')}` : null,
           ].filter(Boolean).join(' · ')}
         </Text>
       </View>
@@ -889,7 +890,7 @@ const ProgramCard = React.memo(function ProgramCard({ prog, exercises, c, isDark
                 <Text style={{ color: c.sub, fontSize: 12 }}>
                   {[
                     ex.sets && ex.reps ? `${ex.sets}×${ex.reps}` : null,
-                    ex.weightKg ? `${ex.weightKg}кг` : null,
+                    ex.weightKg ? `${ex.weightKg} ${unitLabel('кг')}` : null,
                   ].filter(Boolean).join(' · ')}
                 </Text>
               </View>
@@ -1025,6 +1026,7 @@ export default function WorkoutsScreen() {
 
     const [hour, minute] = prog.reminderTime.split(':').map(Number);
     const ids: string[] = [];
+    await ensureReminderChannel();
     for (const day of prog.reminderDays) {
       try {
         const id = await Notifications.scheduleNotificationAsync({
@@ -1032,13 +1034,13 @@ export default function WorkoutsScreen() {
             title: 'Час тренуватись',
             body: prog.name,
             sound: true,
-            ...(Platform.OS === 'android' ? { channelId: 'flowi-reminders' } : {}),
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
             weekday: day === 0 ? 1 : day + 1,
             hour,
             minute,
+            ...(Platform.OS === 'android' ? { channelId: REMINDER_CHANNEL_ID } : {}),
           } as any,
         });
         ids.push(id);

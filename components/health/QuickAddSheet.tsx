@@ -1,3 +1,4 @@
+import { useAndroidBottomPad } from '@/hooks/use-android-nav-inset';
 import React, { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
@@ -16,6 +17,7 @@ import { isSameDay } from '@/utils/dateUtils';
 import { useSheetSurface } from '@/hooks/use-content-width';
 import { useGlassStyles } from '@/components/finance/finPalette';
 import { OverlayMaterial } from '@/components/ds';
+import { unitLabel } from '@/utils/uiLang';
 
 export interface QuickRecord { type: EntryType; value: number; }
 
@@ -51,6 +53,7 @@ export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr, editEntr
 }) {
   const c = getHealthDSColors(isDark);
   const gs = useGlassStyles();
+  const androidSheetPad = useAndroidBottomPad();
   const k = dsTokens(isDark);
   const sheetSurface = useSheetSurface();
   const wm = useWideModal();
@@ -99,7 +102,7 @@ export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr, editEntr
         <Pressable accessible={false} style={[s.overlay, wm.overlay]} onPress={onClose}>
           <Pressable
             onPress={e => e.stopPropagation()}
-            style={[s.sheetWrap, wm.column]}
+            style={[s.sheetWrap, wm.column, androidSheetPad]}
             accessible={false}
             accessibilityViewIsModal
             importantForAccessibility="yes"
@@ -141,14 +144,14 @@ export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr, editEntr
                     </View>
                     <Text style={{ color: c.text, fontSize: 14, fontFamily: fontFamily.medium, flex: 1, marginLeft: 10 }}>{tr[f.labelKey]}</Text>
                     <TextInput
-                      accessibilityLabel={`${tr[f.labelKey]}, ${f.unit}`}
+                      accessibilityLabel={`${tr[f.labelKey]}, ${unitLabel(f.unit)}`}
                       value={vals[f.type] ?? ''}
                       onChangeText={t => setVals(p => ({ ...p, [f.type]: t }))}
                       keyboardType="decimal-pad"
                       placeholder="—" placeholderTextColor={k.text.muted}
                       style={{ width: 96, minHeight: 44, color: c.text, fontSize: 24, fontFamily: fontFamily.light, fontVariant: ['tabular-nums'], letterSpacing: -0.48, textAlign: 'right', paddingVertical: 8 }}
                     />
-                    <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.regular, width: 28, textAlign: 'right' }}>{f.unit}</Text>
+                    <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.regular, width: 28, textAlign: 'right' }}>{unitLabel(f.unit)}</Text>
                   </View>
                 ))}
               </ScrollView>

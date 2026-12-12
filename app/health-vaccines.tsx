@@ -1,4 +1,6 @@
-import { useRouter } from 'expo-router';
+import { useAndroidBottomPad } from '@/hooks/use-android-nav-inset';
+import { Redirect , useRouter } from 'expo-router';
+import { medicalFeaturesEnabled } from '@/utils/storePolicy';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text,
@@ -27,8 +29,15 @@ import { fontFamily } from '@/constants/theme';
 import { useGlassStyles } from '@/components/finance/finPalette';
 import { BentoCard, OverlayMaterial, KpiCounter, MeshBackground, PageHeader } from '@/components/ds';
 
-export default function VaccinesScreen() {
+export default function VaccinesScreenGate() {
+  // Google Play: медичні розділи на Android сховано (див. utils/storePolicy.ts).
+  if (!medicalFeaturesEnabled()) return <Redirect href="/(tabs)/health" />;
+  return <VaccinesScreen />;
+}
+
+function VaccinesScreen() {
   const contentWidth = useContentWidth();
+  const androidSheetPad = useAndroidBottomPad();
   const sheetSurface = useSheetSurface();
   const wm = useWideModal();
   const sheetScreenMinHeight = useSheetScreenMinHeight();
@@ -167,7 +176,7 @@ export default function VaccinesScreen() {
       <Modal visible={add} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setAdd(false)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
           <Pressable accessible={false} style={[s.overlay, wm.overlay]} onPress={() => setAdd(false)}>
-            <Pressable onPress={e => e.stopPropagation()} style={[s.sheetWrap, wm.column]} accessible={false} accessibilityViewIsModal importantForAccessibility="yes">
+            <Pressable onPress={e => e.stopPropagation()} style={[s.sheetWrap, wm.column, androidSheetPad]} accessible={false} accessibilityViewIsModal importantForAccessibility="yes">
               <View style={[s.sheet, sheetSurface, { ...gs.strong }]}>
                 {/* Брудне скло (Layout System v2.4): аркуш поверх вмісту не просвічує. */}
                 <OverlayMaterial isDark={isDark} radius={24} />

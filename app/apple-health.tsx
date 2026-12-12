@@ -1,3 +1,4 @@
+import { useAndroidNavInset } from '@/hooks/use-android-nav-inset';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -45,6 +46,7 @@ import { getHealthDSColors } from '@/components/health/palette';
 import { fontFamily, shadow } from '@/constants/theme';
 import { dsTokens, useDS } from '@/hooks/use-ds';
 import { BentoCard, HatchedBars, MeshBackground } from '@/components/ds';
+import { formatDurationShort } from '@/utils/uiLang';
 
 
 const WORKOUT_NAMES: Record<number, string> = {
@@ -66,9 +68,7 @@ function workoutName(id: number) {
 }
 
 function fmtDuration(sec: number) {
-  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
-  if (h > 0) return `${h} год ${m} хв`;
-  return `${m} хв`;
+  return formatDurationShort(Math.floor(sec / 60));
 }
 
 /**
@@ -149,6 +149,7 @@ function HRSparkline({ samples, color }: { samples: HKHeartRateSample[]; color: 
 
 export default function AppleHealthScreen() {
   const { tr, lang } = useI18n();
+  const navInset = useAndroidNavInset();
   const locale = lang === 'uk' ? 'uk-UA' : 'en-US';
   // Планшет (рішення 6): широка колонка, плитки «сьогодні» рядом по 3–4,
   // пульс і тиждень — двома колонками поруч.
@@ -369,7 +370,7 @@ export default function AppleHealthScreen() {
             keyExtractor={workoutKey}
             renderItem={renderWorkout}
             ItemSeparatorComponent={WorkoutSeparator}
-            contentContainerStyle={[lay.contentStyle, { paddingBottom: 40 }]}
+            contentContainerStyle={[lay.contentStyle, { paddingBottom: 40 + navInset }]}
             showsVerticalScrollIndicator={false}
             ListHeaderComponent={
             <>
@@ -401,14 +402,6 @@ export default function AppleHealthScreen() {
                 </TouchableOpacity>
               </View>
             )}
-
-            {/* WIP banner */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 20, backgroundColor: k.status.warning + '1F', padding: 20, marginBottom: 18 }}>
-              <IconSymbol name="hammer.fill" size={16} color={c.text} />
-              <Text style={{ color: c.text, fontSize: 13, fontFamily: fontFamily.semibold, flex: 1 }}>
-                {tr.hautoWip}
-              </Text>
-            </View>
 
             {/* Today summary grid */}
             <Text style={[s.sectionTitle, { color: c.text, marginTop: 4, marginBottom: 12 }]}>{tr.today}</Text>

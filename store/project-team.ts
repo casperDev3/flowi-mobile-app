@@ -24,11 +24,20 @@ export interface TeamUserRef {
   email: string;
 }
 
+/** Звідки в людини доступ до проєкту (B36, s4-api-contract.md §4.4). */
+export type MemberSource = 'direct' | 'work_team' | 'owner';
+
 export interface MemberOut {
   user: TeamUserRef;
   role: ProjectRole;
   joined_at: string;
   invited_by: TeamUserRef | null;
+  /** B36 §4.4 — старий сервер не віддає; відсутнє трактуємо як 'direct'. */
+  source?: MemberSource;
+  /** Робочі команди, що дають цій людині доступ до проєкту. */
+  workTeams?: { id: string; name: string }[];
+  /** true — є і пряма роль, і командний грант (пряма перекриває команду). */
+  overridden?: boolean;
 }
 
 export type InviteKind = 'link' | 'email';
@@ -176,6 +185,40 @@ export async function changeMemberRole(
  */
 export async function removeProjectMember(projectId: string, userId: number, replacementId?: number): Promise<void> {
   await apiFetch(`/projects/${encodeURIComponent(projectId)}/members/${userId}/`, { method: 'DELETE', body: replacementId ? {replacement_id:replacementId}:undefined });
+}
+
+// ─── B36: приватність і успадкування (s4-api-contract.md §4.4) ───────────────
+
+/**
+ * PATCH /projects/{id}/visibility/ — лише owner. `isPrivate: true` в одній
+ * транзакції відвʼязує ВСІ робочі команди (доступ «лише через команду»
+ * зникає); `false` доступу не дає — команди треба привʼязати явно.
+ */
+export async function setProjectVisibility(
+  projectId: string,
+  isPrivate: boolean,
+): Promise<{ isPrivate: boolean; affectedMembers: number }> {
+  const res = await apiFetch<{ isPrivate?: boolean; affectedMembers?: number }>(
+    `/projects/${encodeURIComponent(projectId)}/visibility/`,
+    { method: 'PATCH', body: { isPrivate } },
+  );
+  return {
+    isPrivate: typeof res?.isPrivate === 'boolean' ? res.isPrivate : isPrivate,
+    affectedMembers: typeof res?.affectedMembers === 'number' ? res.affectedMembers : 0,
+  };
+}
+
+/**
+ * POST /projects/{id}/members/{userId}/inherit/ — прибрати пряму роль
+ * (або exclusion) і повернути роль, яку дає робоча команда. 200 → оновлений
+ * учасник; 204 → доступу не стало (повертаємо null).
+ */
+export async function inheritProjectMember(projectId: string, userId: number): Promise<MemberOut | null> {
+  const res = await apiFetch<MemberOut | undefined>(
+    `/projects/${encodeURIComponent(projectId)}/members/${userId}/inherit/`,
+    { method: 'POST' },
+  );
+  return res && typeof res === 'object' && res.user ? res : null;
 }
 
 /** POST /projects/{id}/transfer-ownership/ (§3.2) — передати власність іншому учаснику. */

@@ -68,6 +68,7 @@ import { useCalendarZoneStrings } from '@/components/calendar/calendarZoneString
 import { setZonePrefs, useZonePrefs, ZoneLayout, zoneWidths, type ZonePanel } from '@/components/layout-zones';
 import { WeekStrip } from '@/components/calendar/WeekStrip';
 import { MeetingDetailBody, MeetingDetailHeader } from '@/components/meetings/MeetingDetail';
+import { openRecordMove, RECORD_MOVE_AFTER_CLOSE_MS } from '@/components/shared/RecordMoveSheet';
 import { useInPlaceProjectTask } from '@/components/projects/ProjectTaskSheet';
 import { DetailPane } from '@/components/shared/DetailPane';
 import { MEETING_COLORS, MeetingFormSheet, type MeetingFormData } from '@/components/shared/MeetingFormSheet';
@@ -1042,6 +1043,12 @@ export default function CalendarScreen() {
       original={selectedOrig}
       onEdit={() => editMeetingInstance(selectedMtg, openOverDetail)}
       onClose={() => setSelectedKey(null)}
+      // B38: «Перенести / Копіювати в…» — оригінал, не екземпляр повтору.
+      onMove={() => {
+        const orig = selectedOrig;
+        setSelectedKey(null);
+        openRecordMove({ collection: 'meetings', localId: orig._origId ?? orig.id, title: orig.title, record: orig as unknown as Record<string, unknown> }, { delayMs: RECORD_MOVE_AFTER_CLOSE_MS });
+      }}
       // Телефон — ручка в шапці аркуша DetailPane; планшет — ручку (якщо
       // це аркуш) дає BottomSheet, панель праворуч — без ручки.
       isExpanded={isWide}

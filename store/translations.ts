@@ -1880,6 +1880,212 @@ export interface Translations {
 
   // Команда проєкту (WORKSPACE_PROJECTS_PLAN.md §4, контракт §4.2–4.3)
   projectMembersTitle: string;
+  workTeams: string;
+  workTeam: string;
+  workTeamMembers: string;
+  workTeamProjects: string;
+  workTeamAudit: string;
+  workTeamsEmptyTitle: string;
+  workTeamsEmptyBody: string;
+  workTeamCreate: string;
+  workTeamNameLabel: string;
+  workTeamNamePlaceholder: string;
+  workTeamMembersCount: string;
+  workTeamProjectsCount: string;
+  workTeamArchived: string;
+  workTeamOnlineOnly: string;
+  workTeamLoadError: string;
+  workTeamOpenA11y: string;
+  workTeamRoleAdmin: string;
+  workTeamRoleMember: string;
+  workTeamRoleViewer: string;
+  workTeamRoleHint: string;
+  workTeamRoleLabel: string;
+  workTeamStatusPending: string;
+  workTeamPendingInvite: string;
+  workTeamAccept: string;
+  workTeamDecline: string;
+  workTeamAccepted: string;
+  workTeamRename: string;
+  workTeamArchive: string;
+  workTeamArchiveConfirm: string;
+  workTeamDelete: string;
+  workTeamDeleteConfirm: string;
+  workTeamActions: string;
+  workTeamInviteByEmail: string;
+  workTeamInviteHint: string;
+  workTeamInviteSend: string;
+  workTeamInvited: string;
+  workTeamEmailPlaceholder: string;
+  workTeamChangeRole: string;
+  workTeamRemoveMember: string;
+  workTeamCancelInvite: string;
+  workTeamLeave: string;
+  workTeamMemberActionsA11y: string;
+  workTeamRemoveConfirm: string;
+  workTeamRemoveConfirmNone: string;
+  workTeamLeaveConfirm: string;
+  workTeamLeaveConfirmNone: string;
+  workTeamKeepDirectHint: string;
+  workTeamLinkProject: string;
+  workTeamLinkHint: string;
+  workTeamLinkNoProjects: string;
+  workTeamLinkPrivateBadge: string;
+  workTeamMaxRole: string;
+  workTeamUnlink: string;
+  workTeamUnlinkConfirm: string;
+  workTeamLinked: string;
+  workTeamProjectsEmpty: string;
+  workTeamMyRoleInProject: string;
+  workTeamAuditEmpty: string;
+  workTeamAuditMore: string;
+  workTeamAuditHiddenProject: string;
+  workTeamAuditSomeone: string;
+  workTeamAuditAffected: string;
+  workTeamAuditTeamCreated: string;
+  workTeamAuditTeamRenamed: string;
+  workTeamAuditTeamArchived: string;
+  workTeamAuditMemberInvited: string;
+  workTeamAuditMemberJoined: string;
+  workTeamAuditMemberDeclined: string;
+  workTeamAuditMemberRoleChanged: string;
+  workTeamAuditMemberRemoved: string;
+  workTeamAuditMemberLeft: string;
+  workTeamAuditProjectLinked: string;
+  workTeamAuditProjectUnlinked: string;
+  workTeamAuditLinkRoleChanged: string;
+  workTeamAuditUnknown: string;
+  workTeamErrNotFound: string;
+  workTeamErrProjectNotFound: string;
+  workTeamErrUserNotFound: string;
+  workTeamErrForbidden: string;
+  workTeamErrInvalidName: string;
+  workTeamErrInvalidRole: string;
+  workTeamErrLastAdmin: string;
+  workTeamErrHasProjects: string;
+  workTeamErrAlreadyMember: string;
+  workTeamErrAlreadyLinked: string;
+  workTeamErrProjectPrivate: string;
+  workTeamErrLimit: string;
+  workTeamErrOwnerCannotLeave: string;
+  workTeamErrOffline: string;
+  workTeamErrNetwork: string;
+  workTeamErrGeneric: string;
+  projectMemberSourceDirect: string;
+  projectMemberSourceWorkTeam: string;
+  projectMemberSourceOwner: string;
+  projectMemberViaWorkTeams: string;
+  projectMemberOverridden: string;
+  projectMemberInherit: string;
+  projectMemberInheritConfirm: string;
+  projectMemberInheritGone: string;
+  projectPrivacyTitle: string;
+  projectPrivateOn: string;
+  projectPrivateOff: string;
+  projectMakePrivate: string;
+  projectMakeNonPrivate: string;
+  projectMakePrivateConfirm: string;
+  projectMakeNonPrivateConfirm: string;
+  projectPrivacyChanged: string;
+  myAvailability: string;
+  myAvailabilityHint: string;
+  myAvailabilityWeeklyHours: string;
+  myAvailabilityWorkdays: string;
+  myAvailabilitySave: string;
+  myAvailabilitySaved: string;
+  myAvailabilityInvalidHours: string;
+  myAvailabilityInvalidWorkdays: string;
+  myAvailabilityNotSet: string;
+  myAvailabilityTimezone: string;
+  absencesTitle: string;
+  absencesHint: string;
+  absencesEmpty: string;
+  absenceStart: string;
+  absenceEnd: string;
+  absenceNote: string;
+  absenceAdd: string;
+  absenceDelete: string;
+  absenceDeleteConfirm: string;
+  absenceInvalidDate: string;
+  absenceInvalidRange: string;
+  availabilityOnlineOnly: string;
+  availabilityLoadError: string;
+  availabilityErrGeneric: string;
+  availStatusOk: string;
+  availStatusNear: string;
+  availStatusOver: string;
+  availStatusUnknown: string;
+  availCapacity: string;
+  availAvailable: string;
+  availCommitted: string;
+  availPlanned: string;
+  availElsewhere: string;
+  availAbsent: string;
+  availUnestimated: string;
+  availDecimalSep: string;
+  recordMoveAction: string;
+  recordMoveTitle: string;
+  recordMoveModeMove: string;
+  recordMoveModeCopy: string;
+  recordMoveModeHint: string;
+  recordMoveDestination: string;
+  recordMovePersonal: string;
+  recordMoveNoDestinations: string;
+  recordMovePreview: string;
+  recordMoveLoadingPreview: string;
+  recordMoveTo: string;
+  recordMoveGained: string;
+  recordMoveLost: string;
+  recordMoveAudienceSame: string;
+  recordMoveUnchanged: string;
+  recordMoveFieldChanges: string;
+  recordMoveCarried: string;
+  recordMoveBlockers: string;
+  recordMoveWarnings: string;
+  recordMoveConfirmMove: string;
+  recordMoveConfirmCopy: string;
+  recordMoveRetry: string;
+  recordMoveBack: string;
+  recordMoveDoneMove: string;
+  recordMoveDoneCopy: string;
+  recordMoveNeedsConnection: string;
+  recordMovePendingSync: string;
+  recordMoveUnknownOutcome: string;
+  recordMoveRevisionConflict: string;
+  recordMoveError: string;
+  recordMoveErrNotFound: string;
+  recordMoveErrNotMovable: string;
+  recordMoveErrInvalid: string;
+  recordMoveBlockerNoSourceDelete: string;
+  recordMoveBlockerNoDestCreate: string;
+  recordMoveBlockerIntegration: string;
+  recordMoveBlockerResultFiles: string;
+  recordMoveBlockerOthersComments: string;
+  recordMoveBlockerDestConflict: string;
+  recordMoveBlockerQuota: string;
+  recordMoveBlockerSameSpace: string;
+  recordMoveBlockerUnknown: string;
+  recordMoveWarnCommentAuthors: string;
+  recordMoveWarnUnknown: string;
+  recordMoveReasonNotMember: string;
+  recordMoveReasonOtherSpace: string;
+  recordMoveReasonRemapped: string;
+  recordMoveReasonUnknown: string;
+  recordMoveFieldCleared: string;
+  recordMoveFieldChanged: string;
+  recordMoveFieldAssignee: string;
+  recordMoveFieldReviewer: string;
+  recordMoveFieldBlockedBy: string;
+  recordMoveFieldReviewState: string;
+  recordMoveFieldDependencies: string;
+  recordMoveFieldColumn: string;
+  recordMoveFieldSprint: string;
+  recordMoveFieldMilestone: string;
+  recordMoveFieldClient: string;
+  recordMoveFieldProject: string;
+  recordMoveFieldResultFiles: string;
+  twProjectPlanHours: string;
+  twAvailabilityTitle: string;
   projectMembersYou: string;
   projectMembersCount: string;
   roleOwner: string;
@@ -5096,6 +5302,212 @@ const uk: Translations = {
   projectSwitcherEmpty: 'Проєктів ще немає',
 
   projectMembersTitle: 'Учасники',
+  workTeams: 'Робочі команди',
+  workTeam: 'Робоча команда',
+  workTeamMembers: 'Учасники команди',
+  workTeamProjects: 'Проєкти команди',
+  workTeamAudit: 'Журнал змін',
+  workTeamsEmptyTitle: 'Робочих команд ще немає',
+  workTeamsEmptyBody: 'Робоча команда — постійна група людей. Привʼяжіть її до проєкту, і її учасники отримають доступ без окремих запрошень.',
+  workTeamCreate: 'Створити команду',
+  workTeamNameLabel: 'Назва',
+  workTeamNamePlaceholder: 'Напр., Дизайн',
+  workTeamMembersCount: 'Учасників: {n}',
+  workTeamProjectsCount: 'Проєктів: {n}',
+  workTeamArchived: 'В архіві',
+  workTeamOnlineOnly: 'Робочі команди доступні лише онлайн.',
+  workTeamLoadError: 'Не вдалося завантажити робочі команди.',
+  workTeamOpenA11y: 'Відкрити робочу команду {name}',
+  workTeamRoleAdmin: 'Адміністратор',
+  workTeamRoleMember: 'Учасник',
+  workTeamRoleViewer: 'Глядач',
+  workTeamRoleHint: 'Роль у команді не є роллю в проєкті: адміністратор і учасник отримують у проєктах роль «Учасник», глядач — «Глядач».',
+  workTeamRoleLabel: 'Роль',
+  workTeamStatusPending: 'Запрошено',
+  workTeamPendingInvite: 'Вас запрошено до цієї робочої команди. Після прийняття ви отримаєте доступ до її проєктів.',
+  workTeamAccept: 'Прийняти',
+  workTeamDecline: 'Відхилити',
+  workTeamAccepted: 'Ви в команді. Відкрито проєктів: {n}.',
+  workTeamRename: 'Перейменувати',
+  workTeamArchive: 'Архівувати команду',
+  workTeamArchiveConfirm: 'Архівна команда більше не дає доступу. Учасники втратять доступ до привʼязаних проєктів, якщо не мають там прямого членства.',
+  workTeamDelete: 'Видалити команду',
+  workTeamDeleteConfirm: 'Видалити «{name}»? Цю дію не можна скасувати.',
+  workTeamActions: 'Дії з командою',
+  workTeamInviteByEmail: 'Запросити за email',
+  workTeamInviteHint: 'Людина мусить мати акаунт у цьому workspace. Доступ до проєктів команди зʼявиться лише після того, як вона прийме запрошення.',
+  workTeamInviteSend: 'Запросити',
+  workTeamInvited: 'Запрошення надіслано: {email}',
+  workTeamEmailPlaceholder: 'email@example.com',
+  workTeamChangeRole: 'Змінити роль',
+  workTeamRemoveMember: 'Видалити з команди',
+  workTeamCancelInvite: 'Скасувати запрошення',
+  workTeamLeave: 'Вийти з команди',
+  workTeamMemberActionsA11y: 'Дії з учасником {name}',
+  workTeamRemoveConfirm: '{name} втратить доступ через цю команду до проєктів ({n}): {projects}. Проєкти, де людина має пряме членство, лишаться.',
+  workTeamRemoveConfirmNone: '{name} буде видалено з команди. Привʼязаних проєктів, які бачите ви, немає.',
+  workTeamLeaveConfirm: 'Ви втратите доступ до проєктів ({n}): {projects}.',
+  workTeamLeaveConfirmNone: 'Ви вийдете з команди. Доступ до проєктів, які ви бачите, не зміниться.',
+  workTeamKeepDirectHint: 'Проєкти, де є пряме членство або доступ через іншу команду, лишаться. Показано лише проєкти, які бачите ви.',
+  workTeamLinkProject: 'Привʼязати проєкт',
+  workTeamLinkHint: 'Привʼязати можна лише власний неприватний проєкт. Максимальна роль обмежує, що учасники команди можуть робити в ньому.',
+  workTeamLinkNoProjects: 'Немає проєктів для привʼязки. Зробіть свій проєкт неприватним на екрані «Учасники» проєкту.',
+  workTeamLinkPrivateBadge: 'Приватний',
+  workTeamMaxRole: 'Максимальна роль',
+  workTeamUnlink: 'Відвʼязати',
+  workTeamUnlinkConfirm: 'Учасники команди втратять доступ до «{name}», якщо не мають там прямого членства.',
+  workTeamLinked: 'Привʼязано. Доступ змінився для: {n}.',
+  workTeamProjectsEmpty: 'Привʼязаних проєктів, які бачите ви, немає.',
+  workTeamMyRoleInProject: 'Моя роль: {role}',
+  workTeamAuditEmpty: 'Подій ще немає.',
+  workTeamAuditMore: 'Показати ще',
+  workTeamAuditHiddenProject: 'прихований проєкт',
+  workTeamAuditSomeone: 'Хтось',
+  workTeamAuditAffected: 'проєктів: {n}',
+  workTeamAuditTeamCreated: 'створює команду',
+  workTeamAuditTeamRenamed: 'перейменовує команду',
+  workTeamAuditTeamArchived: 'архівує команду',
+  workTeamAuditMemberInvited: 'запрошує',
+  workTeamAuditMemberJoined: 'приєднується',
+  workTeamAuditMemberDeclined: 'відхиляє запрошення',
+  workTeamAuditMemberRoleChanged: 'змінює роль',
+  workTeamAuditMemberRemoved: 'видаляє з команди',
+  workTeamAuditMemberLeft: 'виходить з команди',
+  workTeamAuditProjectLinked: 'привʼязує проєкт',
+  workTeamAuditProjectUnlinked: 'відвʼязує проєкт',
+  workTeamAuditLinkRoleChanged: 'змінює максимальну роль',
+  workTeamAuditUnknown: 'змінює команду',
+  workTeamErrNotFound: 'Робочу команду не знайдено або ви вже не її учасник.',
+  workTeamErrProjectNotFound: 'Проєкт не знайдено або ви не його учасник.',
+  workTeamErrUserNotFound: 'Акаунта з таким email немає. Запросити можна лише зареєстрованого користувача.',
+  workTeamErrForbidden: 'Недостатньо прав для цієї дії.',
+  workTeamErrInvalidName: 'Назва має бути від 1 до 120 символів.',
+  workTeamErrInvalidRole: 'Недопустима роль.',
+  workTeamErrLastAdmin: 'У команді має лишитися хоча б один адміністратор. Спершу призначте іншого.',
+  workTeamErrHasProjects: 'Спершу відвʼяжіть усі проєкти або архівуйте команду.',
+  workTeamErrAlreadyMember: 'Ця людина вже в команді або вже запрошена.',
+  workTeamErrAlreadyLinked: 'Цей проєкт уже привʼязано до команди.',
+  workTeamErrProjectPrivate: 'Проєкт приватний. Зробіть його неприватним на екрані «Учасники» проєкту.',
+  workTeamErrLimit: 'Досягнуто ліміту: до 50 учасників і 50 проєктів у команді.',
+  workTeamErrOwnerCannotLeave: 'Власник не може вийти з проєкту — спершу передайте власність.',
+  workTeamErrOffline: 'Немає зʼєднання. Робочі команди змінюються лише онлайн.',
+  workTeamErrNetwork: 'Сервер не відповідає. Спробуйте ще раз.',
+  workTeamErrGeneric: 'Не вдалося виконати дію. Спробуйте ще раз.',
+  projectMemberSourceDirect: 'Пряме',
+  projectMemberSourceWorkTeam: 'Через команду',
+  projectMemberSourceOwner: 'Власник',
+  projectMemberViaWorkTeams: 'Робочі команди: {names}',
+  projectMemberOverridden: 'Пряма роль перекриває командну',
+  projectMemberInherit: 'Повернути до успадкування',
+  projectMemberInheritConfirm: 'Пряму роль {name} буде прибрано, і роль визначатиме робоча команда ({workTeams}). Вона може стати вищою або нижчою.',
+  projectMemberInheritGone: '{name} більше не має доступу до проєкту.',
+  projectPrivacyTitle: 'Доступ робочих команд',
+  projectPrivateOn: 'Приватний: робочі команди не дають доступу.',
+  projectPrivateOff: 'Неприватний: проєкт можна привʼязати до робочої команди.',
+  projectMakePrivate: 'Зробити приватним',
+  projectMakeNonPrivate: 'Дозволити робочі команди',
+  projectMakePrivateConfirm: 'Усі робочі команди буде відвʼязано від проєкту{workTeams}. Учасники, що мали доступ лише через команду, втратять його.',
+  projectMakeNonPrivateConfirm: 'Проєкт можна буде привʼязати до робочої команди. Доступ нікому не відкриється, доки ви явно не привʼяжете команду.',
+  projectPrivacyChanged: 'Збережено. Доступ змінився для: {n}.',
+  myAvailability: 'Моя доступність',
+  myAvailabilityHint: 'Скільки ви працюєте на тиждень у всіх проєктах разом. Бачите й змінюєте лише ви; ліди бачать лише підсумок навантаження.',
+  myAvailabilityWeeklyHours: 'Годин на тиждень',
+  myAvailabilityWorkdays: 'Робочі дні',
+  myAvailabilitySave: 'Зберегти',
+  myAvailabilitySaved: 'Збережено.',
+  myAvailabilityInvalidHours: 'Вкажіть від 0 до 168 годин.',
+  myAvailabilityInvalidWorkdays: 'Оберіть хоча б один робочий день.',
+  myAvailabilityNotSet: 'Доступність не вказана',
+  myAvailabilityTimezone: 'Часовий пояс тижня: {tz}',
+  absencesTitle: 'Відсутності',
+  absencesHint: 'Відпустка чи вихідні зменшують доступний час. Причину не вказуємо — її бачите лише ви в нотатці.',
+  absencesEmpty: 'Відсутностей не заплановано.',
+  absenceStart: 'Початок (РРРР-ММ-ДД)',
+  absenceEnd: 'Кінець (РРРР-ММ-ДД)',
+  absenceNote: 'Нотатка (бачите лише ви)',
+  absenceAdd: 'Додати відсутність',
+  absenceDelete: 'Видалити відсутність',
+  absenceDeleteConfirm: 'Видалити відсутність {range}?',
+  absenceInvalidDate: 'Дата у форматі РРРР-ММ-ДД.',
+  absenceInvalidRange: 'Кінець не може бути раніше початку, а відсутність — довшою за 366 днів.',
+  availabilityOnlineOnly: 'Доступність редагується лише з підключенням до сервера.',
+  availabilityLoadError: 'Не вдалося завантажити доступність.',
+  availabilityErrGeneric: 'Не вдалося зберегти. Спробуйте ще раз.',
+  availStatusOk: 'У межах доступності',
+  availStatusNear: 'Майже повне навантаження',
+  availStatusOver: 'Перевантаження: +{value}',
+  availStatusUnknown: 'Доступність не вказана',
+  availCapacity: 'Ємність: {value}',
+  availAvailable: 'Доступно цього тижня: {value}',
+  availCommitted: 'Зобовʼязання: {value}',
+  availPlanned: 'У цьому проєкті: {value}',
+  availElsewhere: 'Зайнятість поза цим проєктом: {value}',
+  availAbsent: 'Відсутність: {n} дн.',
+  availUnestimated: 'Без оцінки: {n}',
+  availDecimalSep: ',',
+  recordMoveAction: 'Перенести / Копіювати в…',
+  recordMoveTitle: 'Перенести або копіювати',
+  recordMoveModeMove: 'Перенести',
+  recordMoveModeCopy: 'Копіювати',
+  recordMoveModeHint: 'Перенесення забирає запис із поточного простору. Копія лишає оригінал на місці.',
+  recordMoveDestination: 'Куди',
+  recordMovePersonal: 'Особисте',
+  recordMoveNoDestinations: 'Немає просторів, куди можна перенести цей запис.',
+  recordMovePreview: 'Переглянути зміни',
+  recordMoveLoadingPreview: 'Перевіряємо, що зміниться…',
+  recordMoveTo: 'Ціль: {name}',
+  recordMoveGained: 'Отримають доступ: {names}',
+  recordMoveLost: 'Втратять доступ: {names}',
+  recordMoveAudienceSame: 'Аудиторія не зміниться.',
+  recordMoveUnchanged: 'Без змін для ще {n}',
+  recordMoveFieldChanges: 'Буде змінено',
+  recordMoveCarried: 'Переїде: коментарів {comments}, вкладень {files}, версій історії {revisions}',
+  recordMoveBlockers: 'Не можна виконати',
+  recordMoveWarnings: 'Зверніть увагу',
+  recordMoveConfirmMove: 'Перенести',
+  recordMoveConfirmCopy: 'Копіювати',
+  recordMoveRetry: 'Повторити',
+  recordMoveBack: 'Назад',
+  recordMoveDoneMove: 'Перенесено.',
+  recordMoveDoneCopy: 'Скопійовано.',
+  recordMoveNeedsConnection: 'Перенесення потребує зʼєднання.',
+  recordMovePendingSync: 'У запису є незбережені на сервері зміни. Дочекайтеся синхронізації й спробуйте ще раз.',
+  recordMoveUnknownOutcome: 'Не вдалося підтвердити результат. Повторіть — запит буде тим самим і не створить дубля.',
+  recordMoveRevisionConflict: 'Запис змінився після перевірки. Ми оновили перелік змін — перегляньте ще раз.',
+  recordMoveError: 'Не вдалося перенести запис.',
+  recordMoveErrNotFound: 'Простір або запис не знайдено, або доступу вже немає.',
+  recordMoveErrNotMovable: 'Цей тип запису не можна переносити.',
+  recordMoveErrInvalid: 'Сервер відхилив запит на перенесення.',
+  recordMoveBlockerNoSourceDelete: 'Ви не можете прибрати цей запис із поточного простору.',
+  recordMoveBlockerNoDestCreate: 'У цьому просторі ви не можете створювати записи.',
+  recordMoveBlockerIntegration: 'Запис повʼязаний з Google Calendar / Worksection. Спершу відвʼяжіть його.',
+  recordMoveBlockerResultFiles: 'Файли результату не можна перенести в особистий простір.',
+  recordMoveBlockerOthersComments: 'Тут є коментарі інших людей — їх не можна забрати в особистий простір.',
+  recordMoveBlockerDestConflict: 'У цьому просторі вже є такий запис.',
+  recordMoveBlockerQuota: 'У цілі не вистачає місця для вкладень.',
+  recordMoveBlockerSameSpace: 'Запис уже в цьому просторі.',
+  recordMoveBlockerUnknown: 'Перенесення заблоковано ({code}).',
+  recordMoveWarnCommentAuthors: 'Деякі автори коментарів не є учасниками цілі — їх буде показано як колишніх учасників.',
+  recordMoveWarnUnknown: 'Попередження: {code}',
+  recordMoveReasonNotMember: 'не учасник цілі',
+  recordMoveReasonOtherSpace: 'іншого простору',
+  recordMoveReasonRemapped: 'інший статус',
+  recordMoveReasonUnknown: 'змінюється',
+  recordMoveFieldCleared: '{field}: буде очищено ({reason})',
+  recordMoveFieldChanged: '{field}: зміниться ({reason})',
+  recordMoveFieldAssignee: 'Виконавець',
+  recordMoveFieldReviewer: 'Перевіряльник',
+  recordMoveFieldBlockedBy: 'Хто блокує',
+  recordMoveFieldReviewState: 'Стан перевірки',
+  recordMoveFieldDependencies: 'Залежності',
+  recordMoveFieldColumn: 'Колонка дошки',
+  recordMoveFieldSprint: 'Спринт',
+  recordMoveFieldMilestone: 'Віха',
+  recordMoveFieldClient: 'Клієнт',
+  recordMoveFieldProject: 'Простір',
+  recordMoveFieldResultFiles: 'Файли результату',
+  twProjectPlanHours: 'План на цей проєкт, год/тиждень',
+  twAvailabilityTitle: 'Доступність',
   projectMembersYou: 'Ви',
   projectMembersCount: 'учасників',
   roleOwner: 'Власник',
@@ -8420,6 +8832,212 @@ const en: Translations = {
   projectSwitcherEmpty: 'No projects yet',
 
   projectMembersTitle: 'Members',
+  workTeams: 'Work teams',
+  workTeam: 'Work team',
+  workTeamMembers: 'Work team members',
+  workTeamProjects: 'Work team projects',
+  workTeamAudit: 'Change log',
+  workTeamsEmptyTitle: 'No work teams yet',
+  workTeamsEmptyBody: 'A work team is a standing group of people. Link it to a project and its members get access without separate invites.',
+  workTeamCreate: 'Create work team',
+  workTeamNameLabel: 'Name',
+  workTeamNamePlaceholder: 'e.g. Design',
+  workTeamMembersCount: 'Members: {n}',
+  workTeamProjectsCount: 'Projects: {n}',
+  workTeamArchived: 'Archived',
+  workTeamOnlineOnly: 'Work teams are available online only.',
+  workTeamLoadError: 'Could not load work teams.',
+  workTeamOpenA11y: 'Open work team {name}',
+  workTeamRoleAdmin: 'Admin',
+  workTeamRoleMember: 'Member',
+  workTeamRoleViewer: 'Viewer',
+  workTeamRoleHint: 'A work team role is not a project role: admins and members get "Member" in projects, viewers get "Viewer".',
+  workTeamRoleLabel: 'Role',
+  workTeamStatusPending: 'Invited',
+  workTeamPendingInvite: 'You are invited to this work team. Accepting gives you access to its projects.',
+  workTeamAccept: 'Accept',
+  workTeamDecline: 'Decline',
+  workTeamAccepted: 'You joined the work team. Projects opened: {n}.',
+  workTeamRename: 'Rename',
+  workTeamArchive: 'Archive work team',
+  workTeamArchiveConfirm: 'An archived work team no longer grants access. Members lose access to linked projects unless they are direct members there.',
+  workTeamDelete: 'Delete work team',
+  workTeamDeleteConfirm: 'Delete "{name}"? This cannot be undone.',
+  workTeamActions: 'Work team actions',
+  workTeamInviteByEmail: 'Invite by email',
+  workTeamInviteHint: 'The person needs an account in this workspace. They get access to the work team projects only after accepting.',
+  workTeamInviteSend: 'Invite',
+  workTeamInvited: 'Invitation sent: {email}',
+  workTeamEmailPlaceholder: 'email@example.com',
+  workTeamChangeRole: 'Change role',
+  workTeamRemoveMember: 'Remove from work team',
+  workTeamCancelInvite: 'Cancel invitation',
+  workTeamLeave: 'Leave work team',
+  workTeamMemberActionsA11y: 'Actions for {name}',
+  workTeamRemoveConfirm: '{name} will lose access granted by this work team to projects ({n}): {projects}. Projects where they are a direct member stay.',
+  workTeamRemoveConfirmNone: '{name} will be removed from the work team. There are no linked projects visible to you.',
+  workTeamLeaveConfirm: 'You will lose access to projects ({n}): {projects}.',
+  workTeamLeaveConfirmNone: 'You will leave the work team. Your access to the projects you can see will not change.',
+  workTeamKeepDirectHint: 'Projects with direct membership or access via another work team stay. Only projects visible to you are listed.',
+  workTeamLinkProject: 'Link project',
+  workTeamLinkHint: 'You can link only your own non-private project. The maximum role caps what work team members can do there.',
+  workTeamLinkNoProjects: 'No projects to link. Make one of your projects non-private on its Members screen.',
+  workTeamLinkPrivateBadge: 'Private',
+  workTeamMaxRole: 'Maximum role',
+  workTeamUnlink: 'Unlink',
+  workTeamUnlinkConfirm: 'Work team members will lose access to "{name}" unless they are direct members there.',
+  workTeamLinked: 'Linked. Access changed for: {n}.',
+  workTeamProjectsEmpty: 'No linked projects visible to you.',
+  workTeamMyRoleInProject: 'My role: {role}',
+  workTeamAuditEmpty: 'No events yet.',
+  workTeamAuditMore: 'Show more',
+  workTeamAuditHiddenProject: 'hidden project',
+  workTeamAuditSomeone: 'Someone',
+  workTeamAuditAffected: 'projects: {n}',
+  workTeamAuditTeamCreated: 'created the work team',
+  workTeamAuditTeamRenamed: 'renamed the work team',
+  workTeamAuditTeamArchived: 'archived the work team',
+  workTeamAuditMemberInvited: 'invited',
+  workTeamAuditMemberJoined: 'joined',
+  workTeamAuditMemberDeclined: 'declined the invitation',
+  workTeamAuditMemberRoleChanged: 'changed the role of',
+  workTeamAuditMemberRemoved: 'removed',
+  workTeamAuditMemberLeft: 'left the work team',
+  workTeamAuditProjectLinked: 'linked project',
+  workTeamAuditProjectUnlinked: 'unlinked project',
+  workTeamAuditLinkRoleChanged: 'changed the maximum role of',
+  workTeamAuditUnknown: 'changed the work team',
+  workTeamErrNotFound: 'Work team not found or you are no longer a member.',
+  workTeamErrProjectNotFound: 'Project not found or you are not a member.',
+  workTeamErrUserNotFound: 'No account with this email. Only registered users can be invited.',
+  workTeamErrForbidden: 'You do not have permission for this action.',
+  workTeamErrInvalidName: 'The name must be 1 to 120 characters.',
+  workTeamErrInvalidRole: 'Invalid role.',
+  workTeamErrLastAdmin: 'The work team needs at least one admin. Assign another admin first.',
+  workTeamErrHasProjects: 'Unlink all projects first, or archive the work team.',
+  workTeamErrAlreadyMember: 'This person is already a member or already invited.',
+  workTeamErrAlreadyLinked: 'This project is already linked to the work team.',
+  workTeamErrProjectPrivate: 'The project is private. Make it non-private on its Members screen.',
+  workTeamErrLimit: 'Limit reached: up to 50 members and 50 projects per work team.',
+  workTeamErrOwnerCannotLeave: 'The owner cannot leave the project; transfer ownership first.',
+  workTeamErrOffline: 'You are offline. Work teams can only be changed online.',
+  workTeamErrNetwork: 'The server is not responding. Try again.',
+  workTeamErrGeneric: 'Something went wrong. Try again.',
+  projectMemberSourceDirect: 'Direct',
+  projectMemberSourceWorkTeam: 'Via work team',
+  projectMemberSourceOwner: 'Owner',
+  projectMemberViaWorkTeams: 'Work teams: {names}',
+  projectMemberOverridden: 'Direct role overrides the work team role',
+  projectMemberInherit: 'Revert to inherited',
+  projectMemberInheritConfirm: 'The direct role of {name} will be removed and the work team ({workTeams}) will define the role. It may go up or down.',
+  projectMemberInheritGone: '{name} no longer has access to the project.',
+  projectPrivacyTitle: 'Work team access',
+  projectPrivateOn: 'Private: work teams do not grant access.',
+  projectPrivateOff: 'Non-private: the project can be linked to a work team.',
+  projectMakePrivate: 'Make private',
+  projectMakeNonPrivate: 'Allow work teams',
+  projectMakePrivateConfirm: 'All work teams will be unlinked from the project{workTeams}. Members with access only via a work team will lose it.',
+  projectMakeNonPrivateConfirm: 'The project can then be linked to a work team. Nobody gets access until you explicitly link a work team.',
+  projectPrivacyChanged: 'Saved. Access changed for: {n}.',
+  myAvailability: 'My availability',
+  myAvailabilityHint: 'How much you work per week across all projects. Only you can see and change it; leads see only the workload summary.',
+  myAvailabilityWeeklyHours: 'Hours per week',
+  myAvailabilityWorkdays: 'Workdays',
+  myAvailabilitySave: 'Save',
+  myAvailabilitySaved: 'Saved.',
+  myAvailabilityInvalidHours: 'Enter 0 to 168 hours.',
+  myAvailabilityInvalidWorkdays: 'Pick at least one workday.',
+  myAvailabilityNotSet: 'Availability not set',
+  myAvailabilityTimezone: 'Week time zone: {tz}',
+  absencesTitle: 'Absences',
+  absencesHint: 'Time off reduces available time. No reason is required; the note is visible only to you.',
+  absencesEmpty: 'No absences planned.',
+  absenceStart: 'Start (YYYY-MM-DD)',
+  absenceEnd: 'End (YYYY-MM-DD)',
+  absenceNote: 'Note (only you can see it)',
+  absenceAdd: 'Add absence',
+  absenceDelete: 'Delete absence',
+  absenceDeleteConfirm: 'Delete absence {range}?',
+  absenceInvalidDate: 'Use the YYYY-MM-DD date format.',
+  absenceInvalidRange: 'The end cannot be before the start, and an absence cannot exceed 366 days.',
+  availabilityOnlineOnly: 'Availability can only be edited while connected to the server.',
+  availabilityLoadError: 'Could not load availability.',
+  availabilityErrGeneric: 'Could not save. Try again.',
+  availStatusOk: 'Within availability',
+  availStatusNear: 'Almost fully loaded',
+  availStatusOver: 'Overloaded: +{value}',
+  availStatusUnknown: 'Availability not set',
+  availCapacity: 'Capacity: {value}',
+  availAvailable: 'Available this week: {value}',
+  availCommitted: 'Committed: {value}',
+  availPlanned: 'In this project: {value}',
+  availElsewhere: 'Busy outside this project: {value}',
+  availAbsent: 'Absent: {n} d',
+  availUnestimated: 'Unestimated: {n}',
+  availDecimalSep: '.',
+  recordMoveAction: 'Move / Copy to…',
+  recordMoveTitle: 'Move or copy',
+  recordMoveModeMove: 'Move',
+  recordMoveModeCopy: 'Copy',
+  recordMoveModeHint: 'Moving takes the record out of its current space. Copying leaves the original in place.',
+  recordMoveDestination: 'Destination',
+  recordMovePersonal: 'Personal',
+  recordMoveNoDestinations: 'There is no space this record can go to.',
+  recordMovePreview: 'Review changes',
+  recordMoveLoadingPreview: 'Checking what will change…',
+  recordMoveTo: 'Destination: {name}',
+  recordMoveGained: 'Will gain access: {names}',
+  recordMoveLost: 'Will lose access: {names}',
+  recordMoveAudienceSame: 'The audience will not change.',
+  recordMoveUnchanged: 'No change for {n} more',
+  recordMoveFieldChanges: 'Will change',
+  recordMoveCarried: 'Carried over: {comments} comments, {files} attachments, {revisions} history versions',
+  recordMoveBlockers: 'Cannot proceed',
+  recordMoveWarnings: 'Heads up',
+  recordMoveConfirmMove: 'Move',
+  recordMoveConfirmCopy: 'Copy',
+  recordMoveRetry: 'Retry',
+  recordMoveBack: 'Back',
+  recordMoveDoneMove: 'Moved.',
+  recordMoveDoneCopy: 'Copied.',
+  recordMoveNeedsConnection: 'Moving requires a connection.',
+  recordMovePendingSync: 'This record has changes not yet saved to the server. Wait for sync and try again.',
+  recordMoveUnknownOutcome: 'Could not confirm the result. Retry — the same request is sent again and will not create a duplicate.',
+  recordMoveRevisionConflict: 'The record changed after the check. We refreshed the changes — please review again.',
+  recordMoveError: 'Could not move the record.',
+  recordMoveErrNotFound: 'The space or record was not found, or access is gone.',
+  recordMoveErrNotMovable: 'This kind of record cannot be moved.',
+  recordMoveErrInvalid: 'The server rejected the move request.',
+  recordMoveBlockerNoSourceDelete: 'You cannot remove this record from its current space.',
+  recordMoveBlockerNoDestCreate: 'You cannot create records in that space.',
+  recordMoveBlockerIntegration: 'The record is linked to Google Calendar / Worksection. Unlink it first.',
+  recordMoveBlockerResultFiles: 'Result files cannot be moved to the personal space.',
+  recordMoveBlockerOthersComments: 'There are comments from other people — they cannot be taken into the personal space.',
+  recordMoveBlockerDestConflict: 'That space already has this record.',
+  recordMoveBlockerQuota: 'Not enough storage in the destination for attachments.',
+  recordMoveBlockerSameSpace: 'The record is already in that space.',
+  recordMoveBlockerUnknown: 'Move is blocked ({code}).',
+  recordMoveWarnCommentAuthors: 'Some comment authors are not members of the destination — they will show as former members.',
+  recordMoveWarnUnknown: 'Warning: {code}',
+  recordMoveReasonNotMember: 'not a destination member',
+  recordMoveReasonOtherSpace: 'from another space',
+  recordMoveReasonRemapped: 'status remapped',
+  recordMoveReasonUnknown: 'changes',
+  recordMoveFieldCleared: '{field}: will be cleared ({reason})',
+  recordMoveFieldChanged: '{field}: will change ({reason})',
+  recordMoveFieldAssignee: 'Assignee',
+  recordMoveFieldReviewer: 'Reviewer',
+  recordMoveFieldBlockedBy: 'Blocked by',
+  recordMoveFieldReviewState: 'Review state',
+  recordMoveFieldDependencies: 'Dependencies',
+  recordMoveFieldColumn: 'Board column',
+  recordMoveFieldSprint: 'Sprint',
+  recordMoveFieldMilestone: 'Milestone',
+  recordMoveFieldClient: 'Client',
+  recordMoveFieldProject: 'Space',
+  recordMoveFieldResultFiles: 'Result files',
+  twProjectPlanHours: 'Plan for this project, h/week',
+  twAvailabilityTitle: 'Availability',
   projectMembersYou: 'You',
   projectMembersCount: 'members',
   roleOwner: 'Owner',

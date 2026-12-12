@@ -498,6 +498,7 @@ export function applyPullItems<T extends { id: string }>(
   serverItems: { local_id: string; data: any; deleted: boolean }[],
   dirtyIds: Set<string>, // format: "collection:local_id"
   collection: string,
+  options: { applyMovedTombstones?: boolean } = {},
 ): T[] {
   const map = new Map(local.map(i => [i.id, i]));
 
@@ -512,7 +513,14 @@ export function applyPullItems<T extends { id: string }>(
     // видалення з особистого /sync/ приходило б і стирало щойно
     // синхронізований запис проєкту, коли обидва потоки тягнуть той самий
     // localId в один і той самий масив сховища.
-    if (si.deleted && si.data && typeof si.data === 'object' && si.data._movedTo) continue;
+    //
+    // B38 (s4-api-contract §8): у ПОТОЦІ ПРОЄКТУ тумбстоун `_movedTo` — це
+    // звичайне видалення з джерела після «Перенести в…». Пропускати його там
+    // не можна: інші пристрої джерела (зокрема учасники, яких немає в цілі)
+    // назавжди лишали б живу копію запису й коментарів. Викликач
+    // (`applyProjectPull`) передає `applyMovedTombstones: true` і сам захищає
+    // рядок, що вже маршрутизується в інший потік (копія з цілі), через dirtyIds.
+    if (si.deleted && si.data && typeof si.data === 'object' && si.data._movedTo && !options.applyMovedTombstones) continue;
 
     if (si.deleted) {
       map.delete(si.local_id);

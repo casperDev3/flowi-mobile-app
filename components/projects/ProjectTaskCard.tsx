@@ -17,6 +17,7 @@
  * Хук, а не компонент: DetailPane бере шапку й тіло окремо (шапка стоїть над
  * прокруткою).
  */
+import { openRecordMove, RECORD_MOVE_AFTER_CLOSE_MS } from '@/components/shared/RecordMoveSheet';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Text, TouchableOpacity, View } from 'react-native';
@@ -481,6 +482,13 @@ export function useProjectTaskCard({
       onRename={canPlan ? title => { if (title.trim()) edit({ title: title.trim() }); } : undefined}
       onClose={onClose}
       onCopy={copyTask}
+      // B38: «Перенести / Копіювати в…» — картку спершу закриваємо (на
+      // телефоні це модальний аркуш, NEW-02), права перевіряє preview сервера.
+      onMove={() => {
+        const target = { collection: 'tasks' as const, localId: task.id, title: task.title, record: task as unknown as Record<string, unknown> };
+        onClose();
+        openRecordMove(target, { delayMs: wide ? 0 : RECORD_MOVE_AFTER_CLOSE_MS });
+      }}
       actions={userId ? (
         <TaskDetailHeaderAction
           icon="eye"

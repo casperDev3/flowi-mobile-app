@@ -56,6 +56,8 @@ export interface TaskDetailHeaderProps {
   onClose: () => void;
   /** Копіювати завдання як Markdown. Без нього кнопки немає. */
   onCopy?: () => void;
+  /** «Перенести / Копіювати в…» (B38). Без нього кнопки немає. */
+  onMove?: () => void;
   /**
    * Додаткові дії шапки (іконки 44×44 перед «копіювати»), напр. «Стежити»
    * в задачі проєкту. Для кнопки — `TaskDetailHeaderAction`.
@@ -70,7 +72,7 @@ export interface TaskDetailHeaderProps {
 }
 
 export function TaskDetailHeader({
-  title, leading, badge, tab, onTabChange, showTeam = false, timerRunning, onRename, onClose, onCopy, actions,
+  title, leading, badge, tab, onTabChange, showTeam = false, timerRunning, onRename, onClose, onCopy, onMove, actions,
   timerSlot, showHandle, externalSource, externalLabel, banner, colors: c, tr,
 }: TaskDetailHeaderProps) {
   const t = dsTokensForText(c.text);
@@ -149,6 +151,16 @@ export function TaskDetailHeader({
 
         <View style={st.trailing}>
           {!renaming ? actions : null}
+          {onMove && !renaming ? (
+            <TouchableOpacity
+              onPress={onMove}
+              testID="task-detail-move"
+              accessibilityRole="button"
+              accessibilityLabel={tr.recordMoveAction}
+              style={st.iconBtn}>
+              <IconSymbol name="folder" size={ACTION.iconOnly} color={c.sub} />
+            </TouchableOpacity>
+          ) : null}
           {onCopy && !renaming ? (
             <TouchableOpacity
               onPress={onCopy}

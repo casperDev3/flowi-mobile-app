@@ -1,0 +1,4 @@
+{
+  "_comment": "Усі значення `field`, які s4-server core/record_move.py `_transform` може повернути у fieldChanges (PERSON_FIELDS, reviewState, dependencyIds, kanbanColumnId, SPACE_SCOPED_FIELDS, sync_contract.CLIENT_FIELD, projectId, resultFiles). Змінюється разом із сервером.",
+  "fields": ["assigneeId", "reviewerId", "blockedById", "reviewState", "dependencyIds", "kanbanColumnId", "sprintId", "milestoneId", "clientId", "projectId", "resultFiles"]
+}

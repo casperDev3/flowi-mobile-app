@@ -19,6 +19,7 @@
  *
  * Кольори — лише з токенів DS v2 (notesTheme.ts).
  */
+import { openRecordMove, RECORD_MOVE_AFTER_CLOSE_MS } from '@/components/shared/RecordMoveSheet';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -51,7 +52,7 @@ import {
 import { uuidV4 } from '@/utils/uuid';
 
 import {
-  deleteNoteRecord, linkedHref, moveNoteRecord, navigateTo, NOTES_VIEW_MODE_KEY, persistNote, readAuthUserId, type NotesViewMode,
+  deleteNoteRecord, linkedHref, navigateTo, NOTES_VIEW_MODE_KEY, persistNote, readAuthUserId, type NotesViewMode,
 } from './noteActions';
 import { flushAttachmentMoves } from './noteAttachmentsApi';
 import { NoteConvertSheet, type NoteConvertMode, type NoteConvertResult } from './NoteConvertSheet';
@@ -59,7 +60,7 @@ import { createNoteEditorSession, NoteEditor, type NoteEditorHandle, type NoteEd
 import { NotesList, type NotesSection } from './NotesList';
 import { notesPalette } from './notesTheme';
 import { useNotesZoneStrings } from './notesZoneStrings';
-import { useNoteProjects, useWritableProjects } from './useNoteTargets';
+import { useNoteProjects } from './useNoteTargets';
 
 export type { Note } from '@/utils/notes';
 
@@ -120,7 +121,6 @@ export function NotesWorkspace({
   const c = useMemo(() => notesPalette(isDark), [isDark]);
   const cardShadow = shadow[isDark ? 'dark' : 'light'].card;
   const projectRows = useNoteProjects();
-  const writable = useWritableProjects('note');
 
   const [notes, setNotes] = useState<Note[]>([]);
   const [tasks, setTasks] = useState<NoteLinkOption[]>([]);
@@ -303,22 +303,14 @@ export function NotesWorkspace({
   const live = selected ? notes.find(note => note.id === selected.id) ?? null : null;
   const current = live ?? selected;
   const canEdit = !!current && canEditNote(current, canEditProject);
-  const moveTargets = useMemo(() => [
-    { id: null, name: tr.notesPersonal },
-    ...writable.map(project => ({ id: project.id, name: project.name, color: project.color })),
-  ], [writable, tr]);
-
-  const moveSelected = async (note: Note, target: string | null) => {
-    try {
-      const moved = await moveNoteRecord(note, target);
-      if (!mounted.current) return;
-      // У просторі проєкту нотатка, що пішла з нього, зникає з екрана.
-      if (projectId && moved.projectId !== projectId) { closeEditor(); return; }
-      session.current = { id: moved.id, value: createNoteEditorSession(moved, false) };
-      setSelected(moved); setIsNew(false);
-    } catch {
-      Alert.alert(tr.error, tr.notesMoveError);
-    }
+  /**
+   * B38: «Перенести / Копіювати в…» — серверний перенос з preview. Редактор
+   * закриваємо (у просторі проєкту нотатка, що пішла з нього, зникає; на
+   * телефоні редактор — аркуш, NEW-02), список оновиться подією сховища.
+   */
+  const moveSelected = (note: Note) => {
+    closeEditor();
+    openRecordMove({ collection: 'notes', localId: note.id, title: note.title, record: note as unknown as Record<string, unknown> }, { delayMs: RECORD_MOVE_AFTER_CLOSE_MS });
   };
 
   /**
@@ -404,7 +396,6 @@ export function NotesWorkspace({
       projectLabel={projectLabel(current ?? selected)}
       tasks={tasks}
       meetings={meetings}
-      moveTargets={moveTargets}
       userId={userId}
       onClose={closeEditor}
       onSaved={(next, all) => {
@@ -414,7 +405,7 @@ export function NotesWorkspace({
       }}
       onDeleted={all => { if (!mounted.current) return; if (all) setNotes(all); closeEditor(); }}
       onConvert={(mode, note) => { setCreated(null); setConvert({ mode, note }); }}
-      onMove={(note, target) => { void moveSelected(note, target); }}
+      onMove={moveSelected}
     />
   ) : null;
 

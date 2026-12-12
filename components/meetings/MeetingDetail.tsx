@@ -83,13 +83,15 @@ export interface MeetingDetailHeaderProps {
   original: Meeting;
   onEdit: () => void;
   onClose: () => void;
+  /** «Перенести / Копіювати в…» (B38). Без нього кнопки немає. */
+  onMove?: () => void;
   /** Колонка праворуч (планшет) — без «ручки» листа. */
   isExpanded: boolean;
   colors: MeetingDetailColors;
   tr: Translations;
 }
 
-export function MeetingDetailHeader({ meeting, original, onEdit, onClose, isExpanded, colors: c, tr }: MeetingDetailHeaderProps) {
+export function MeetingDetailHeader({ meeting, original, onEdit, onClose, onMove, isExpanded, colors: c, tr }: MeetingDetailHeaderProps) {
   const recurring = !!meeting._origId || !!original.recurrence;
   const dur = formatDuration(Math.max(0, meeting.durationMinutes || 0) * 60, durationUnits(tr));
   return (
@@ -113,6 +115,17 @@ export function MeetingDetailHeader({ meeting, original, onEdit, onClose, isExpa
             ) : null}
           </View>
         </View>
+        {onMove ? (
+          <TouchableOpacity
+            onPress={onMove}
+            testID="meeting-detail-move"
+            hitSlop={HIT}
+            accessibilityRole="button"
+            accessibilityLabel={tr.recordMoveAction}
+            style={st.headerBtn}>
+            <IconSymbol name="folder" size={16} color={c.sub} />
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           onPress={onEdit}
           hitSlop={HIT}

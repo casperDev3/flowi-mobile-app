@@ -23,6 +23,7 @@ import { isExecutableTask } from '@/utils/task-contract';
  */
 import { ProjectDiscussions } from './ProjectDiscussions';
 import { actualWorkload } from '@/utils/workloadActual';
+import { availabilityStrings, formatAvailability, normalizeAvailability } from '@/utils/availability';
 import { TeamOfflineStatus } from './TeamOfflineStatus';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -354,7 +355,7 @@ export function TeamWorkspace({ mode = 'my-work', embedded = false }: { mode?: '
       {mode === 'discussions' && <ProjectDiscussions projectId={pid} initialId={discussionId} />}
       {mode === 'workload' && <>
         <Text style={[type.body, { color: c.text }]}>{tr.twWorkloadHint}</Text>
-        <TeamInput label={tr.twMyAvailability} numeric value={hours} onChange={setHours} />
+        <TeamInput label={tr.twProjectPlanHours} numeric value={hours} onChange={setHours} />
         <TeamButton label={tr.twSaveAvailability} tone="primary" onPress={() => void run(async () => {
           await pref({ weeklyHours: hours === '' ? null : Number(hours) });
           await syncProject(pid);
@@ -441,7 +442,7 @@ export function TeamWorkspace({ mode = 'my-work', embedded = false }: { mode?: '
   );
 }
 
-function CapacityRow({ row: w, actual, onSave, colors }: { actual: ReturnType<typeof actualWorkload>; row: WorkloadRow; onSave: (hours: number | null) => void; colors: Pick<ReturnType<typeof projectShellColors>, 'text' | 'border'> }) {
+function CapacityRow({ row: w, actual, onSave, colors }: { actual: ReturnType<typeof actualWorkload>; row: WorkloadRow; onSave: (hours: number | null) => void; colors: Pick<ReturnType<typeof projectShellColors>, 'text' | 'border' | 'sub'> }) {
   // Кольори — токени теми проєкту (projectShellColors), а не захардкоджені.
   const textColor = colors.text;
   const { t: tk } = useDS();
@@ -453,8 +454,29 @@ function CapacityRow({ row: w, actual, onSave, colors }: { actual: ReturnType<ty
       <Text style={[type.body, type.numeric, { color: textColor }]}>{tr.twActiveCount.replace('{n}', String(actual.activeCount))}</Text>
       <Text style={[type.body, type.numeric, { color: textColor }]}>{tr.twAvgTime.replace('{avg}', actual.averageMinutes === null ? tr.noData : tr.twMinutesShort.replace('{n}', String(Math.round(actual.averageMinutes)))).replace('{n}', String(actual.sampleCount))}</Text>
       <Text style={[type.body, type.numeric, { color: textColor }]}>{tr.twForecast.replace('{value}', actual.forecastMinutes === null ? tr.noData : tr.twHoursShort.replace('{n}', (actual.forecastMinutes / 60).toFixed(1)))}</Text>
+      <AvailabilityBlock raw={w.availability} textColor={textColor} subColor={colors.sub ?? textColor} />
       <TeamInput label={tr.twMemberAvailability} numeric value={value} onChange={setValue} />
       <TeamButton label={tr.twSaveMemberAvailability} onPress={() => onSave(value === '' ? null : Number(value))} />
+    </View>
+  );
+}
+
+/**
+ * B37: доступність людини з рядка workload (`availability`, контракт §7).
+ * Статус і перевантаження — як віддав сервер (без перерахунку); усе поза цим
+ * проєктом — ОДНЕ число «Зайнятість поза цим проєктом», без розбивки.
+ */
+function AvailabilityBlock({ raw, textColor, subColor }: { raw: unknown; textColor: string; subColor: string }) {
+  const { t: tk } = useDS();
+  const { tr } = useI18n();
+  const availability = normalizeAvailability(raw);
+  if (!availability) return null;
+  const view = formatAvailability(availability, availabilityStrings(tr));
+  const toneColor = view.tone === 'danger' ? tk.status.danger : view.tone === 'warning' ? tk.status.warning : view.tone === 'success' ? tk.status.success : subColor;
+  return (
+    <View testID="workload-availability" style={{ gap: 4, paddingVertical: 4 }} accessibilityLabel={[tr.twAvailabilityTitle, view.statusLabel, ...view.lines].join('. ')}>
+      <Text style={[type.body, { color: toneColor, fontFamily: fontFamily.semibold }]}>{view.statusLabel}</Text>
+      {view.lines.map(line => <Text key={line} style={[type.body, type.numeric, { color: textColor }]}>{line}</Text>)}
     </View>
   );
 }

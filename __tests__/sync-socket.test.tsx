@@ -171,3 +171,26 @@ describe('projects_changed (§5.2, major з ревʼю: ws/user/ раніше л
     expect(handler).not.toHaveBeenCalled();
   });
 });
+
+describe('work_teams_changed (B36, s4-api-contract.md §4.6)', () => {
+  test('сигнал доходить до підписників «Робочих команд» і не чіпає projects_changed', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { subscribeWorkTeamsChanged } = require('@/store/work-teams') as typeof import('@/store/work-teams');
+    const listener = jest.fn();
+    const projects = jest.fn();
+    const off = subscribeWorkTeamsChanged(listener);
+    setProjectsChangedHandler(projects);
+    await mount();
+
+    await act(async () => {
+      (FakeSocket.instances[0].onmessage as unknown as (e: { data: string }) => void)?.(
+        { data: JSON.stringify({ type: 'work_teams_changed' }) },
+      );
+    });
+
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(projects).not.toHaveBeenCalled();
+    off();
+    setProjectsChangedHandler(null);
+  });
+});

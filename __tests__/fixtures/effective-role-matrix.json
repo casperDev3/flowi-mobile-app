@@ -1,0 +1,576 @@
+{
+  "schemaVersion": 1,
+  "contract": "docs/specs/s4-api-contract.md §6",
+  "roleOrder": [
+    "viewer",
+    "member",
+    "manager",
+    "owner"
+  ],
+  "teamMemberRoleToProjectRole": {
+    "admin": "member",
+    "member": "member",
+    "viewer": "viewer"
+  },
+  "linkMaxRoles": [
+    "member",
+    "viewer"
+  ],
+  "rule": [
+    "1. isProjectOwner -> owner (derived=owner); Project.owner_id is never produced by a WorkTeam.",
+    "2. excluded -> null (explicit exclusion grant beats every WorkTeam grant).",
+    "3. directRole set -> directRole (derived=direct); direct grant overrides team roles up or down.",
+    "4. projectPrivate -> null (WorkTeam grants are ignored on private projects).",
+    "5. otherwise max over active+linked grants of non-archived teams of min(teamMemberRoleToProjectRole[teamMemberRole], linkMaxRole) (derived=work_team).",
+    "6. nothing applies -> null."
+  ],
+  "cases": [
+    {
+      "id": "owner-only",
+      "note": "Власник проєкту без команд",
+      "input": {
+        "isProjectOwner": true,
+        "directRole": "owner",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": []
+      },
+      "expected": {
+        "role": "owner",
+        "derived": "owner"
+      }
+    },
+    {
+      "id": "owner-in-team-viewer",
+      "note": "Власник, який у команді viewer, лишається owner",
+      "input": {
+        "isProjectOwner": true,
+        "directRole": "owner",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "viewer",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "owner",
+        "derived": "owner"
+      }
+    },
+    {
+      "id": "no-grants",
+      "note": "Немає жодного джерела доступу",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": []
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "direct-member",
+      "note": "Лише пряме членство",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": "member",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": []
+      },
+      "expected": {
+        "role": "member",
+        "derived": "direct"
+      }
+    },
+    {
+      "id": "direct-viewer",
+      "note": "Лише пряме членство viewer",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": "viewer",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": []
+      },
+      "expected": {
+        "role": "viewer",
+        "derived": "direct"
+      }
+    },
+    {
+      "id": "direct-manager",
+      "note": "Лише пряме членство manager",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": "manager",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": []
+      },
+      "expected": {
+        "role": "manager",
+        "derived": "direct"
+      }
+    },
+    {
+      "id": "team-member-linked",
+      "note": "Член команди, проєкт привʼязаний, maxRole=member",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "member",
+        "derived": "work_team"
+      }
+    },
+    {
+      "id": "team-admin-linked",
+      "note": "Адмін команди не стає manager проєкту",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "admin",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "member",
+        "derived": "work_team"
+      }
+    },
+    {
+      "id": "team-viewer-linked",
+      "note": "Viewer команди",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "viewer",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "viewer",
+        "derived": "work_team"
+      }
+    },
+    {
+      "id": "team-member-cap-viewer",
+      "note": "Привʼязка обмежує роль до viewer",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "viewer",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "viewer",
+        "derived": "work_team"
+      }
+    },
+    {
+      "id": "team-not-linked",
+      "note": "Член команди, але проєкт не привʼязаний",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": false,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "team-pending",
+      "note": "Запрошення в команду ще не прийняте",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "pending",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "private-linked",
+      "note": "Приватний проєкт ігнорує командні гранти навіть при привʼязці",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": true,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "private-not-linked",
+      "note": "Приватний проєкт без привʼязки",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": true,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": false,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "private-direct",
+      "note": "Приватний проєкт + пряме членство",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": "member",
+        "excluded": false,
+        "projectPrivate": true,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "member",
+        "derived": "direct"
+      }
+    },
+    {
+      "id": "team-archived",
+      "note": "Архівна команда не дає доступу",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": true
+          }
+        ]
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "archived-and-active-team",
+      "note": "Архівна команда ігнорується, діє інша",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": true
+          },
+          {
+            "teamMemberRole": "viewer",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "viewer",
+        "derived": "work_team"
+      }
+    },
+    {
+      "id": "two-teams-max",
+      "note": "Дві команди: береться найвища командна роль",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "viewer",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          },
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "member",
+        "derived": "work_team"
+      }
+    },
+    {
+      "id": "direct-lower-than-team",
+      "note": "Пряма роль нижча за командну — пряма перемагає (override вниз)",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": "viewer",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "viewer",
+        "derived": "direct"
+      }
+    },
+    {
+      "id": "direct-higher-than-team",
+      "note": "Пряма роль вища за командну — пряма перемагає",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": "manager",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "manager",
+        "derived": "direct"
+      }
+    },
+    {
+      "id": "excluded-with-team",
+      "note": "Виключення з проєкту блокує командний доступ",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": true,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "excluded-two-teams",
+      "note": "Виключення діє проти всіх команд",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": true,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          },
+          {
+            "teamMemberRole": "admin",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "leave-team-keeps-direct",
+      "note": "Після виходу з команди пряме членство лишається",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": "member",
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": []
+      },
+      "expected": {
+        "role": "member",
+        "derived": "direct"
+      }
+    },
+    {
+      "id": "leave-last-team",
+      "note": "Після виходу з останньої команди доступу немає",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": []
+      },
+      "expected": {
+        "role": null,
+        "derived": null
+      }
+    },
+    {
+      "id": "owner-direct-no-team-owner",
+      "note": "Командна роль ніколи не дає owner навіть max",
+      "input": {
+        "isProjectOwner": false,
+        "directRole": null,
+        "excluded": false,
+        "projectPrivate": false,
+        "teamGrants": [
+          {
+            "teamMemberRole": "admin",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          },
+          {
+            "teamMemberRole": "member",
+            "teamMemberStatus": "active",
+            "linkMaxRole": "member",
+            "linked": true,
+            "teamArchived": false
+          }
+        ]
+      },
+      "expected": {
+        "role": "member",
+        "derived": "work_team"
+      }
+    }
+  ]
+}

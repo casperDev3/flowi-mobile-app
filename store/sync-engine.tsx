@@ -24,6 +24,7 @@ import {
 } from './sync-diagnostics';
 import { assertCompatibleSyncContract, SYNC_SERVER_OWNED_KEYS } from './sync-contract';
 import { emitTrainingGroupsChanged } from './training-socket';
+import { emitWorkTeamsChanged } from './work-teams';
 import { handleNotificationsSignal } from '@/api/notifications';
 import { EMPTY_LOCAL_ONLY, findLocalOnly, type LocalOnlyReport } from '@/utils/syncDivergence';
 import {
@@ -1566,6 +1567,11 @@ function useUserSyncSocket(isAuthed: boolean): void {
             } else if (type === 'training_groups_changed') {
               // training-module.md §2.5 — аналог `projects_changed` для груп.
               emitTrainingGroupsChanged();
+            } else if (type === 'work_teams_changed') {
+              // s4-api-contract.md §4.6 — склад/привʼязки моїх робочих команд
+              // змінились; екрани «Робочих команд» перечитують мережу. Доступ
+              // до проєктів приходить окремим `projects_changed`.
+              emitWorkTeamsChanged();
             }
           } catch {
             // не JSON / не той формат — ігноруємо, особистий синк вище й так запланований

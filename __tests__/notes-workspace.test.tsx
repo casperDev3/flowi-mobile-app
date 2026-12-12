@@ -23,6 +23,11 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   removeItem: jest.fn(async (key: string) => { mockStore.delete(key); }),
 }));
 jest.mock('@/components/shared/SheetModal', () => jest.requireActual('./fixtures/sheet-modal-mock'));
+const mockOpenRecordMove = jest.fn();
+jest.mock('@/components/shared/RecordMoveSheet', () => ({
+  openRecordMove: (...args: unknown[]) => mockOpenRecordMove(...args),
+  RECORD_MOVE_AFTER_CLOSE_MS: 0,
+}));
 jest.mock('@/hooks/use-tab-bar-inset', () => ({ useTabBarInset: () => 0 }));
 jest.mock('@/hooks/use-responsive', () => ({
   useResponsive: () => ({ isExpanded: mockExpanded, isWide: mockExpanded, width: mockExpanded ? 1200 : 390, height: 800 }),
@@ -208,15 +213,17 @@ test('archive hides the note from the default list; the «Архів» filter sh
   expect(stored().find(n => n.id === 'a')?.archived).toBeUndefined();
 });
 
-test('move: personal note goes to a project with the same id', async () => {
+test('move (B38): «Перенести / Копіювати в…» opens the server move sheet, no local delete+upsert', async () => {
+  mockOpenRecordMove.mockClear();
   mockStore.set('projects', JSON.stringify([{ id: 'p1', name: 'Сайт', color: '#0EA5E9' }]));
   mockStore.set('notes', JSON.stringify([note('a')])); await mount(); await press('note-a');
-  await press('notes-more'); await press('notes-more-move');
-  expect(find('notes-move-personal').props.disabled).toBe(true);
-  await press('notes-move-p1'); await settle();
+  await press('notes-more'); await press('notes-more-move'); await settle();
+  expect(mockOpenRecordMove).toHaveBeenCalledTimes(1);
+  expect(mockOpenRecordMove.mock.calls[0][0]).toMatchObject({ collection: 'notes', localId: 'a' });
+  // Локально нічого не переїхало — це робить сервер після preview/підтвердження.
   expect(stored()).toHaveLength(1);
-  expect(stored()[0]).toMatchObject({ id: 'a', projectId: 'p1', title: 'Title a' });
-  expect(find('notes-project-badge')).toBeDefined();
+  expect(stored()[0].projectId).toBeUndefined();
+  expect(mockStore.get('sync_outbox') ?? '[]').not.toContain('"deleted":true');
 });
 
 test('List / Grid toggle is remembered on the device', async () => {

@@ -17,6 +17,7 @@ import 'react-native-reanimated';
 import { startFeedbackQueue } from '@/api/feedback';
 import { DeviceSurfaces } from '@/components/shared/DeviceSurfaces';
 import { GlobalNoteCapture } from '@/components/notes/GlobalNoteCapture';
+import { RecordMoveHost } from '@/components/shared/RecordMoveSheet';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { NavSidebar } from '@/components/shared/NavSidebar';
 import { ModuleGate } from '@/components/shared/ModuleGate';
@@ -523,6 +524,8 @@ function RootLayoutContent() {
           <Stack.Screen name="settings-notifications" options={{ headerShown: false }} />
           <Stack.Screen name="settings-modules" options={{ headerShown: false }} />
           <Stack.Screen name="training" options={{ headerShown: false }} />
+          <Stack.Screen name="work-teams" options={{ headerShown: false }} />
+          <Stack.Screen name="settings-availability" options={{ headerShown: false }} />
           <Stack.Screen name="training-invite" options={{ headerShown: false }} />
           <Stack.Screen name="c/[workspaceId]/[slug]" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', animation: 'fade', title: 'Modal' }} />
@@ -542,6 +545,8 @@ function RootLayoutContent() {
         {/* Швидкий запис нотатки поверх будь-якого екрана: віджети
             (notes?capture=1 → app/+native-intent.tsx) і дія іконки «Нова нотатка». */}
         <GlobalNoteCapture />
+        {/* B38: «Перенести / Копіювати в…» — один кореневий аркуш для задач, нотаток, зустрічей. */}
+        <RecordMoveHost />
       </AuthGate>
     </NavigationThemeProvider>
   );

@@ -579,6 +579,18 @@ export default function SettingsScreen() {
                 border={c.border}
                 last={false}
               />
+              {/* B37: власна ємність і відсутності (бачить і змінює лише сама людина). */}
+              <SettingRow
+                icon="calendar"
+                iconColor="#10B981"
+                label={tr.myAvailability}
+                route={'/settings-availability' as Href}
+                onPress={go}
+                text={c.text}
+                sub={c.sub}
+                border={c.border}
+                last={false}
+              />
               {user.isAdmin && (
                 <SettingRow
                   icon="person.badge.key.fill"

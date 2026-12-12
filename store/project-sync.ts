@@ -97,6 +97,13 @@ export interface ProjectSummary {
    * й `wsEditors` працюють і офлайн. Відсутнє — старий сервер.
    */
   integration?: ProjectIntegrationSummary | null;
+  /**
+   * B36 (s4-api-contract.md §4.4). Старий сервер поля не віддає — UI тоді
+   * вважає проєкт приватним (так само, як default `is_private=True`).
+   */
+  isPrivate?: boolean;
+  /** Звідки мій доступ: власник, пряме членство чи робоча команда. */
+  source?: 'owner' | 'direct' | 'work_team';
 }
 
 export async function getWorkspaceProjects(): Promise<ProjectSummary[]> {
@@ -720,7 +727,7 @@ async function applyProjectPull(
         for(const row of rows)if(!freshDirty.has(syncRecordKey(collection,row.local_id)))bases[row.local_id]=row.data;
         await saveDataChecked(`recovery_base:${projectId}:${collection}`,bases);
       }
-      await saveDataChecked(collection, applyPullItems(local as { id: string }[], rows, freshDirty, collection));
+      await saveDataChecked(collection, applyPullItems(local as { id: string }[], rows, freshDirty, collection, { applyMovedTombstones: true }));
     });
   }
   return skipped;

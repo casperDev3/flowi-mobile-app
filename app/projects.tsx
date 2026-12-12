@@ -1151,6 +1151,15 @@ export default function ProjectsScreen() {
           </TouchableOpacity>
         ) : null}
         <Text accessibilityRole="header" style={[st.pageTitle, { color: c.text, flex: 1, marginLeft: lead === 'back' ? 12 : 0 }]}>{tr.projects}</Text>
+        {/* B36: «Робочі команди» — постійні групи людей над проєктами. */}
+        <TouchableOpacity
+          onPress={() => router.push('/work-teams' as never)}
+          accessibilityRole="button"
+          accessibilityLabel={tr.workTeams}
+          hitSlop={HEADER_BUTTON_HIT_SLOP}
+          style={[st.headerBtn, { backgroundColor: glassOf(tk).surface, ...glassRim(tk, 'card'), marginRight: 8 }]}>
+          <IconSymbol name="person.2.fill" size={16} color={c.text} />
+        </TouchableOpacity>
         {/* Omni: головна дія — чорна pill; на планшеті з підписом. */}
         <TouchableOpacity
           onPress={openAdd}

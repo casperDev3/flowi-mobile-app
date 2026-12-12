@@ -121,6 +121,9 @@ enum FlowiLinks {
   static let steps = URL(string: "ftrackingapp:///health-activity")!
   static let tasks = URL(string: "ftrackingapp:///")!
   static let time = URL(string: "ftrackingapp:///time")!
+  /// Live Activity / Dynamic Island: «Час» з одразу відкритим повноекранним
+  /// режимом таймерів (app/(tabs)/time.tsx читає `?focus=1`).
+  static let timerDetails = URL(string: "ftrackingapp:///time?focus=1")!
   /// Швидкий запис нотатки: міні-аркуш поверх поточного екрана (app/+native-intent.tsx).
   static let noteCapture = URL(string: "ftrackingapp:///notes?capture=1")!
 }

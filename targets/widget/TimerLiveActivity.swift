@@ -16,7 +16,7 @@ struct TimerLiveActivity: Widget {
         .opacity(context.isStale ? 0.6 : 1)
         .activityBackgroundTint(FlowiColor.background.opacity(0.92))
         .activitySystemActionForegroundColor(FlowiTimerStyle.color(context.state))
-        .widgetURL(FlowiLinks.time)
+        .widgetURL(FlowiLinks.timerDetails)
     } dynamicIsland: { context in
       let state = context.state
       let s = FlowiStrings(lang: state.lang)
@@ -57,21 +57,29 @@ struct TimerLiveActivity: Widget {
           .padding(.horizontal, 4)
         }
       } compactLeading: {
+        // Компактний вигляд — мінімальний: крапка кольору + час, без зайвої
+        // ширини (острівець не розтягується довкола камери).
         Circle()
           .fill(color)
-          .frame(width: 10, height: 10)
-          .padding(.leading, 2)
+          .frame(width: 8, height: 8)
       } compactTrailing: {
-        Text(state.startedAt, style: .timer)
-          .font(.system(size: 13, weight: .semibold).monospacedDigit())
+        // Text(timerInterval:) замість style: .timer — той резервує ширину
+        // під найдовший рядок і розпирає острівець. Фіксована ширина під
+        // «0:00» / «00:00»; після години шрифт трохи стискається сам.
+        Text(timerInterval: state.startedAt...Date.distantFuture, countsDown: false)
+          .font(.system(size: 12, weight: .semibold, design: .rounded).monospacedDigit())
           .foregroundStyle(color)
           .multilineTextAlignment(.trailing)
-          .frame(maxWidth: 56)
+          .minimumScaleFactor(0.7)
+          .lineLimit(1)
+          .frame(width: 40, alignment: .trailing)
       } minimal: {
-        Image(systemName: "timer")
-          .foregroundStyle(color)
+        Circle()
+          .fill(color)
+          .frame(width: 8, height: 8)
       }
-      .widgetURL(FlowiLinks.time)
+      // Тап по острівцю → деталі таймерів (повноекранний режим «Час»).
+      .widgetURL(FlowiLinks.timerDetails)
       .keylineTint(color)
     }
   }

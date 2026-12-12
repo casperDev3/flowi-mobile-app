@@ -40,7 +40,7 @@ import { fontFamily } from '@/constants/theme';
  *  • поділу на ранок/день/вечір/ніч — жоден звіт за ним не будувався.
  */
 
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
@@ -199,6 +199,18 @@ export default function TimeScreen() {
 
   const [showFilters, setShowFilters] = useState(false);
   const [fsOpen, setFsOpen] = useState(false);
+  /**
+   * `?focus=1` — тап по Dynamic Island / Live Activity (FlowiLinks.timerDetails):
+   * одразу показати деталі таймерів (повноекранний режим). Параметр знімаємо,
+   * щоб повернення на вкладку не відкривало режим удруге.
+   */
+  const { focus: focusParam } = useLocalSearchParams<{ focus?: string }>();
+  const focusRouter = useRouter();
+  useEffect(() => {
+    if (focusParam !== '1') return;
+    setFsOpen(true);
+    focusRouter.setParams({ focus: undefined });
+  }, [focusParam, focusRouter]);
   const [sheetEntry, setSheetEntry] = useState<TimeRecord | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   /**

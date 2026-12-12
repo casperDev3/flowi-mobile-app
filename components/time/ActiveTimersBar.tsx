@@ -64,7 +64,18 @@ export { ACTIVE_TIMERS_BAR_HEIGHT } from '@/constants/nav';
  * (суцільна панель простору проєкту); особисті таби телефона — острівець, тож
  * app/(tabs)/_layout передає tabIslandOuterHeight(safe-area).
  */
-export function ActiveTimersBar({ bottom = TAB_BAR_HEIGHT }: { bottom?: number } = {}) {
+export function ActiveTimersBar({
+  bottom = TAB_BAR_HEIGHT,
+  side,
+}: {
+  bottom?: number;
+  /**
+   * Бічні відступи смуги. Особисті таби телефона передають відступи острівця
+   * (tabIslandInsets), щоб смуга була рівно по ширині меню під нею. Без цього —
+   * на всю ширину з полями 10 (суцільна панель проєкту).
+   */
+  side?: { left: number; right: number };
+} = {}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isDark = useColorScheme() === 'dark';
@@ -128,8 +139,8 @@ export function ActiveTimersBar({ bottom = TAB_BAR_HEIGHT }: { bottom?: number }
           {
             bottom,
             height: ACTIVE_TIMERS_BAR_HEIGHT,
-            left: insets.left + 10,
-            right: insets.right + 10,
+            left: side ? side.left : insets.left + 10,
+            right: side ? side.right : insets.right + 10,
           },
         ]}>
         {/* DS v2: суцільна піднята поверхня замість блюру; тінь — лише м'яка popover. */}

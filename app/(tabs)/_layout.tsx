@@ -247,7 +247,7 @@ export default function TabLayout() {
             />
         </Tabs>
         <ModuleGate pathname={pathname} scope="tab" bottomInset={isWide ? 0 : islandOuter}/>
-        <ActiveTimersBar bottom={islandOuter}/>
+        <ActiveTimersBar bottom={islandOuter} side={island}/>
         </View>
     );
 }

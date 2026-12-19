@@ -272,7 +272,7 @@ export default function NotificationsScreen() {
   const tabs = (
     // Omni: вкладки розділу — pill-таби з іконкою (активна — чорна pill,
     // у темній — біла); лічильник непрочитаних — коралова pill.
-    <View style={st.segment} accessibilityRole="tablist">
+    <View style={[st.segment, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: k.border.hairline }]} accessibilityRole="tablist">
       {([
         { key: 'inbox' as const, label: tr.ncTabInbox, count: unread, icon: 'bell' as const },
         { key: 'reminders' as const, label: tr.ncTabReminders, count: 0, icon: 'clock' as const },
@@ -285,9 +285,10 @@ export default function NotificationsScreen() {
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             accessibilityLabel={option.count > 0 ? `${option.label}, ${fillTemplate(tr.ncUnreadCount, { count: option.count })}` : option.label}
-            style={[st.segmentBtn, active ? { backgroundColor: k.action.primary } : { backgroundColor: c.card }]}>
-            <IconSymbol name={option.icon} size={14} color={active ? k.text.onAction : c.sub} />
-            <Text style={[st.segmentText, { color: active ? k.text.onAction : c.text }]}>{option.label}</Text>
+            style={st.segmentBtn}>
+            {active ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0, backgroundColor: k.action.primary }} /> : null}
+            <IconSymbol name={option.icon} size={14} color={active ? k.text.primary : c.sub} />
+            <Text style={[st.segmentText, { color: active ? k.text.primary : c.sub }]}>{option.label}</Text>
             {option.count > 0 ? (
               <View style={[st.countPill, { backgroundColor: k.accent.coral }]}>
                 <Text style={st.countText}>{option.count > 99 ? '99+' : option.count}</Text>
@@ -413,7 +414,7 @@ export default function NotificationsScreen() {
 const st = StyleSheet.create({
   pageTitle: { fontSize: 32, fontFamily: fontFamily.medium, letterSpacing: -0.32 },
   segment:     { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  segmentBtn:  { minHeight: 44, paddingHorizontal: 16, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  segmentBtn:  { minHeight: 44, paddingHorizontal: 16, borderRadius: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   segmentText: { fontSize: 14, fontFamily: fontFamily.semibold },
   countPill:   { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   countText:   { color: '#fff', fontSize: 11, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] },

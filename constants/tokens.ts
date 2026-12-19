@@ -3,18 +3,18 @@ import { glass as dsGlass, moduleAccent, theme as dsTheme, type GlassAccent } fr
 // DS v2 («м'який мінімалізм»): Radius/Spacing — на шкалі constants/theme.ts,
 // палітра екрана — тонка обгортка над семантичними токенами теми.
 
-/** Радіуси заокруглення (в пікселях) — шкала DS v2. */
+/** Радіуси заокруглення (в пікселях) — шкала Fluent 2 (constants/theme.ts radius, паритет із вебом 2026-12-19). */
 export const Radius = {
   /** Контроли, дрібні елементи (radius.control). */
-  sm:   10,
+  sm:   4,
   /** Вкладені блоки, компактні (radius.nestedCompact). */
-  md:   10,
+  md:   4,
   /** Вкладені блоки (radius.nested). */
-  lg:   12,
+  lg:   4,
   /** Картки, компактні (radius.cardCompact). */
-  xl:   14,
+  xl:   8,
   /** Картки (radius.card). */
-  xxl:  16,
+  xxl:  8,
   /** Кнопки, чипи, аватари. */
   pill: 999,
 } as const;
@@ -117,7 +117,7 @@ export function getScreenColors(screen: ScreenName, isDark: boolean): ScreenPale
     sub:        t.text.secondary,
     subStrong:  isDark ? '#D4D4D8' : '#3F3F46',
     accent:     a.ink,
-    onAccent:   isDark ? '#111113' : '#FFFFFF',
+    onAccent:   isDark ? '#18181B' : '#FFFFFF',
     accentTint: a.tint,
     accentName,
   };

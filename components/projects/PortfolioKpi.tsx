@@ -97,7 +97,7 @@ export function PortfolioKpi({ kpi, palette }: { kpi: PortfolioKpiData; palette:
       ]}>
       {/* KPI — тонкі великі цифри; алерт — coral-тік ліворуч від числа. */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        {tile.color ? <View style={{ width: 3, height: 22, borderRadius: 2, backgroundColor: tile.color }} /> : null}
+        {tile.color ? <View style={{ width: 3, height: 22, borderRadius: 0, backgroundColor: tile.color }} /> : null}
         <Text style={[st.tileValue, { color: palette.text }]} numberOfLines={1} adjustsFontSizeToFit>{tile.value}</Text>
       </View>
       <Text style={[st.tileLabel, { color: palette.sub }]} numberOfLines={2}>{tile.label}</Text>
@@ -169,7 +169,7 @@ function formatAverage(value: number): string {
 }
 
 const st = StyleSheet.create({
-  toggle:     { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  toggle:     { width: 36, height: 36, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
   grid:       { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tile:       { borderRadius: radius.nested, paddingHorizontal: 16, paddingVertical: 16 },
   tileValue:  { flexShrink: 1, fontSize: 32, lineHeight: 36, fontFamily: fontFamily.light, letterSpacing: -0.64, fontVariant: ['tabular-nums'] },

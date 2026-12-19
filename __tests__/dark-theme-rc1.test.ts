@@ -1,6 +1,7 @@
 /**
  * RC1 (2026-11-22): темна тема — нейтрально-сіра, суцільні поверхні, AA-текст.
- * Протокол і таблиці контрасту — docs/release-rc1/dark-theme.md.
+ * 2026-12-19: шкала — паритет із вебом app/fluent.css (Fluent 2): вищий шар
+ * світліший, canvas < card < subtle < elevated < fill < fillHover.
  */
 import { darkControlBorder, darkScale, finColors, financeDark, glass, overlay, theme } from '@/constants/theme';
 
@@ -15,7 +16,11 @@ function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-const SURFACES = { canvas: darkScale.canvas, card: darkScale.card, elevated: darkScale.elevated, hover: darkScale.hover };
+// Поверхні під текстом. fillHover — лише стан натискання (див. окремий тест).
+const SURFACES = {
+  canvas: darkScale.canvas, card: darkScale.card, subtle: darkScale.subtle,
+  elevated: darkScale.elevated, fill: darkScale.fill, hover: darkScale.hover,
+};
 
 describe('темна тема RC1', () => {
   test('кожен текстовий токен ≥ 4.5:1 на кожній поверхні', () => {
@@ -27,14 +32,57 @@ describe('темна тема RC1', () => {
     }
   });
 
-  test('кроки яскравості поверхонь видимі (кожен наступний світліший)', () => {
-    // CIE L*: до RC1 кроки canvas→card→elevated були 4.8 і 3.5; тепер ≥ 4.
+  test('вищий шар — світліший: canvas < card < subtle < elevated < fill < fillHover', () => {
     const lstar = (hex: string) => { const y = lum(hex); return y <= 216 / 24389 ? (y * 24389) / 27 : 116 * Math.cbrt(y) - 16; };
-    const steps = [darkScale.canvas, darkScale.card, darkScale.elevated, darkScale.hover].map(lstar);
-    for (let i = 1; i < steps.length; i++) expect(steps[i] - steps[i - 1]).toBeGreaterThanOrEqual(4);
-    expect(lstar(darkScale.border)).toBeGreaterThan(lstar(darkScale.hover));
+    const steps = [darkScale.canvas, darkScale.card, darkScale.subtle, darkScale.elevated, darkScale.fill, darkScale.fillHover].map(lstar);
+    for (let i = 1; i < steps.length; i++) expect(steps[i]).toBeGreaterThan(steps[i - 1]);
+    // Головні кроки canvas → card → subtle помітні (≥ 3.5 L*).
+    expect(steps[1] - steps[0]).toBeGreaterThanOrEqual(3.5);
+    expect(steps[2] - steps[1]).toBeGreaterThanOrEqual(3.5);
     expect(lstar(darkScale.borderStrong)).toBeGreaterThan(lstar(darkScale.border));
-    expect(contrast(darkScale.border, darkScale.card)).toBeGreaterThanOrEqual(1.35);
+    expect(contrast(darkScale.border, darkScale.canvas)).toBeGreaterThanOrEqual(1.35);
+  });
+
+  test('паритет із вебом app/fluent.css (2026-12-19)', () => {
+    expect([darkScale.canvas, darkScale.card, darkScale.subtle, darkScale.elevated, darkScale.fill, darkScale.fillHover])
+      .toEqual(['#1A1A1D', '#222226', '#2A2A2F', '#2D2D32', '#303035', '#38383E']);
+    expect(theme.dark.text).toMatchObject({ primary: '#E4E4E7', secondary: '#B1B1B8', muted: '#9A9AA2' });
+    expect(theme.dark.action).toMatchObject({ primary: '#D4D4D8', primaryHover: '#E4E4E7', primaryPressed: '#BEBEC4' });
+    expect(theme.dark.text.onAction).toBe('#18181B');
+    expect(theme.dark.border).toEqual({ hairline: '#34343A', control: '#3F3F46', stroke: '#7A7A83' });
+    expect(theme.dark.focus.selection).toBe('#7A7A83');
+    expect(theme.dark.state.disabledBg).toBe('#26262A');
+    expect(theme.dark.skeleton).toEqual({ base: '#2A2A2F', highlight: '#323237' });
+    expect(theme.light.bg.canvas).toBe('#F4F4F6');
+    expect(theme.light.surface).toMatchObject({ card: '#FFFFFF', subtle: '#F6F6F8', elevated: '#FFFFFF', fill: '#EFEFF2', fillHover: '#E7E7EB' });
+    expect(theme.light.text).toMatchObject({ primary: '#1B1B1F', secondary: '#55555D', muted: '#6B6B73' });
+    expect(theme.light.border).toEqual({ hairline: '#E6E6EA', control: '#D9D9DE', stroke: '#85858E' });
+    expect(theme.light.action.primary).toBe('#111113');
+  });
+
+  test('без чистого #000/#FFF для поверхонь і основного тексту в темній', () => {
+    const d = theme.dark;
+    for (const c of [d.bg.canvas, d.surface.card, d.surface.subtle, d.surface.elevated, d.text.primary, d.action.primary, d.action.primaryHover]) {
+      expect(c.toUpperCase()).not.toMatch(/^#(000000|FFFFFF)$/);
+    }
+  });
+
+  test('світла: secondary/muted ≥ 4.5:1, stroke і selection ≥ 3:1 на кожній поверхні', () => {
+    const l = theme.light;
+    for (const bg of [l.bg.canvas, l.surface.card, l.surface.subtle, l.surface.elevated, l.surface.fill]) {
+      expect(contrast(l.text.secondary, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(l.text.muted, bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(l.border.stroke, bg)).toBeGreaterThanOrEqual(3);
+      expect(contrast(l.focus.selection, bg)).toBeGreaterThanOrEqual(3);
+    }
+    expect(contrast(l.text.onAction, l.action.primary)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test('основна дія темної: текст ≥ 4.5:1 у всіх станах', () => {
+    const d = theme.dark;
+    for (const bg of [d.action.primary, d.action.primaryHover, d.action.primaryPressed]) {
+      expect(contrast(d.text.onAction, bg)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   test('нейтральний сірий: канали RGB розходяться не більше ніж на 10', () => {
@@ -49,7 +97,7 @@ describe('темна тема RC1', () => {
     const g = glass.dark;
     expect(g.mesh.blobs).toHaveLength(0);
     expect(g.mesh.base).toBe(theme.dark.bg.canvas);
-    expect(theme.dark.bg.canvas).toBe('#0E0E10');
+    expect(theme.dark.bg.canvas).toBe('#1A1A1D');
     for (const c of [g.surface, g.surfaceStrong, g.surfaceSubtle, g.solid.card, g.solid.strong, g.solid.subtle, overlay.dark.solid, overlay.dark.fillNoBlur]) {
       expect(c).toMatch(/^#[0-9A-F]{6}$/i);
     }
@@ -82,10 +130,11 @@ describe('темна межа контролів (WCAG 1.4.11)', () => {
     expect(contrast(darkScale.controlBorder, darkScale.elevated)).toBeGreaterThanOrEqual(3);
   });
 
-  test('проходить і на hover; паритет із вебом (#76767E)', () => {
-    expect(contrast(darkScale.controlBorder, darkScale.canvas ?? '#0E0E10')).toBeGreaterThanOrEqual(3);
-    expect(contrast(darkScale.controlBorder, '#2C2C31')).toBeGreaterThanOrEqual(3);
-    expect(darkScale.controlBorder).toBe('#76767E');
+  test('проходить на canvas/subtle/fill; паритет із вебом --ds-stroke-accessible (#7A7A83)', () => {
+    for (const bg of [darkScale.canvas, darkScale.subtle, darkScale.fill, darkScale.hover]) {
+      expect(contrast(darkScale.controlBorder, bg)).toBeGreaterThanOrEqual(3);
+    }
+    expect(darkScale.controlBorder).toBe('#7A7A83');
   });
 
   test('darkControlBorder: темна — 1 px controlBorder, світла — без змін (null)', () => {

@@ -182,7 +182,7 @@ export function TaskDetailHeader({
 
       {timerSlot ? <View style={st.timer}>{timerSlot}</View> : null}
 
-      <View style={[st.tabs, { backgroundColor: c.dim }]} accessibilityRole="tablist">
+      <View style={[st.tabs, { borderBottomColor: t.border.hairline }]} accessibilityRole="tablist">
         {tabs.map(key => {
           const active = tab === key;
           return (
@@ -192,9 +192,11 @@ export function TaskDetailHeader({
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               accessibilityLabel={labels[key]}
-              // DS v2: сегментовані таби — pill, активний — action.primary.
-              style={[st.tab, { backgroundColor: active ? t.action.primary : 'transparent' }]}>
-              <Text numberOfLines={1} style={{ color: active ? t.text.onAction : c.sub, fontSize: 13, fontFamily: fontFamily.semibold }}>
+              // Fluent 2 (паритет із вебом .ds-tab): прозоре тло, активний — пряма
+              // риска 2 px знизу окремим View (borderRadius 0), без заливки.
+              style={st.tab}>
+              {active ? <View pointerEvents="none" style={[st.tabUnderline, { backgroundColor: t.action.primary }]} /> : null}
+              <Text numberOfLines={1} style={{ color: active ? t.text.primary : c.sub, fontSize: 13, fontFamily: fontFamily.semibold }}>
                 {labels[key]}
               </Text>
               {key === 'activity' && timerRunning ? (
@@ -243,7 +245,8 @@ const st = StyleSheet.create({
   trailing:   { flexDirection: 'row', alignItems: 'center', marginTop: -10, marginRight: -10 },
   iconBtn:    { width: ACTION.height, height: ACTION.height, borderRadius: ACTION.radius, alignItems: 'center', justifyContent: 'center' },
   timer:      { marginBottom: 10 },
-  tabs:       { flexDirection: 'row', gap: 4, borderRadius: radius.pill, padding: 4 },
-  tab:        { flex: 1, minHeight: 36, borderRadius: radius.pill, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 4, paddingHorizontal: 4 },
+  tabs:       { flexDirection: 'row', gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  tab:        { flex: 1, minHeight: 40, borderRadius: radius.control, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 4, paddingHorizontal: 4 },
+  tabUnderline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0 },
   runDot:     { width: 6, height: 6, borderRadius: 3 },
 });

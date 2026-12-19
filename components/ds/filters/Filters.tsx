@@ -140,7 +140,7 @@ export interface SegmentedProps<V extends string = string> {
 export function Segmented<V extends string = string>({
   label, value, options, onChange, semantics = 'radiogroup', stretch, iconOnly, style, testID,
 }: SegmentedProps<V>) {
-  const { t, idle, control } = useControlColors();
+  const { t } = useControlColors();
   const reduceMotion = useReduceMotion();
   const [frames, setFrames] = useState<Record<string, { x: number; w: number }>>({});
   const thumbX = useRef(new Animated.Value(0)).current;
@@ -172,7 +172,9 @@ export function Segmented<V extends string = string>({
       accessibilityLabel={label}
       style={[st.track, stretch ? st.stretch : null, style]}>
       {/* Видима доріжка 36pt; сам рядок 44pt — це і є зона дотику (не hitSlop). */}
-      <View pointerEvents="none" style={[st.trackFill, { backgroundColor: idle, borderColor: control }]} />
+      {/* Fluent 2 (паритет із вебом .ds-segmented, 2026-12-19): доріжка прозора з
+          прямою лінією знизу; активний — пряма 2 px риска під пунктом. */}
+      <View pointerEvents="none" style={[st.trackFill, { borderBottomColor: t.border.hairline }]} />
       {frame ? (
         <Animated.View
           pointerEvents="none"
@@ -181,7 +183,7 @@ export function Segmented<V extends string = string>({
       ) : null}
       {options.map(opt => {
         const on = opt.value === value;
-        const fg = opt.disabled ? t.text.muted : on ? t.text.onAction : t.text.secondary;
+        const fg = opt.disabled ? t.text.muted : on ? t.text.primary : t.text.secondary;
         const a11yLabel = opt.count != null ? `${opt.label}, ${opt.count}` : opt.label;
         return (
           <Pressable
@@ -643,27 +645,28 @@ const st = StyleSheet.create({
   track: { flexDirection: 'row', alignItems: 'center', height: FILTER_HIT_H, paddingHorizontal: 2, alignSelf: 'flex-start' },
   trackFill: {
     position: 'absolute', left: 0, right: 0, top: (FILTER_HIT_H - FILTER_CONTROL_H) / 2, bottom: (FILTER_HIT_H - FILTER_CONTROL_H) / 2,
-    borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 0, borderBottomWidth: StyleSheet.hairlineWidth, backgroundColor: 'transparent',
   },
   stretch: { alignSelf: 'stretch' },
+  // Активна риска — пряма (borderRadius 0), окремий шар, не рамка контейнера.
   thumb: {
-    position: 'absolute', top: (FILTER_HIT_H - FILTER_CONTROL_H) / 2 + 2, bottom: (FILTER_HIT_H - FILTER_CONTROL_H) / 2 + 2,
-    borderRadius: radius.pill,
+    position: 'absolute', height: 2, bottom: (FILTER_HIT_H - FILTER_CONTROL_H) / 2,
+    borderRadius: 0,
   },
   seg: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     height: FILTER_HIT_H, minWidth: 44, paddingHorizontal: 12,
   },
   segFallback: {
-    position: 'absolute', left: 0, right: 0, top: (FILTER_HIT_H - FILTER_CONTROL_H) / 2 + 2, bottom: (FILTER_HIT_H - FILTER_CONTROL_H) / 2 + 2,
-    borderRadius: radius.pill,
+    position: 'absolute', left: 0, right: 0, height: 2, bottom: (FILTER_HIT_H - FILTER_CONTROL_H) / 2,
+    borderRadius: 0,
   },
   hit: { height: FILTER_HIT_H, justifyContent: 'center', alignSelf: 'flex-start' },
   segLabel: { fontSize: 13, fontFamily: fontFamily.medium },
   count: { fontSize: 12, fontFamily: fontFamily.regular, fontVariant: ['tabular-nums'] },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 6, height: FILTER_CONTROL_H,
-    paddingHorizontal: 14, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14, borderRadius: radius.control, borderWidth: StyleSheet.hairlineWidth,
   },
   pillStretch: { alignSelf: 'stretch', justifyContent: 'space-between' },
   pillText: { fontSize: 13, fontFamily: fontFamily.medium },

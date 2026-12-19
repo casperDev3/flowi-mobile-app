@@ -1,9 +1,11 @@
 /**
- * components/ds/SectionTabs.tsx — вкладки розділу Omni (pill-таби з іконками).
+ * components/ds/SectionTabs.tsx — вкладки розділу (Fluent 2, паритет із вебом
+ * .ds-tab, 2026-12-19).
  *
- * Активна — суцільна pill action.primary (чорна; у темній — біла) з
- * text.onAction; неактивна — тиха subtle-pill з text.secondary (≥ 4.5:1).
- * Горизонтальна прокрутка, коли не вміщаються. Pill 36pt + hitSlop 4 = 44.
+ * Активна — прозоре тло, text.primary і ПРЯМА риска 2 px знизу (окремий View,
+ * borderRadius 0, колір action.primary ≥ 3:1 на всіх поверхнях); неактивна —
+ * text.secondary (≥ 4.5:1). Під рядком — пряма лінія hairline.
+ * Горизонтальна прокрутка, коли не вміщаються. Вкладка 36pt + hitSlop 4 = 44.
  * Ролі: контейнер tablist, пункт tab + selected.
  */
 import React from 'react';
@@ -34,8 +36,7 @@ export type SectionTabsProps<K extends string = string> = {
 export function SectionTabs<K extends string = string>({
   tabs, value, onChange, accessibilityLabel, bleed = 0, style,
 }: SectionTabsProps<K>) {
-  const { t, g, reduceTransparency } = useDS();
-  const idle = reduceTransparency ? t.surface.subtle : g.surfaceSubtle;
+  const { t } = useDS();
   return (
     <ScrollView
       horizontal
@@ -43,11 +44,11 @@ export function SectionTabs<K extends string = string>({
       keyboardShouldPersistTaps="handled"
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
-      style={[bleed ? { marginHorizontal: -bleed } : null, style]}
+      style={[st.track, { borderBottomColor: t.border.hairline }, bleed ? { marginHorizontal: -bleed } : null, style]}
       contentContainerStyle={[st.row, bleed ? { paddingHorizontal: bleed } : null]}>
       {tabs.map(tab => {
         const active = tab.key === value;
-        const fg = active ? t.text.onAction : t.text.secondary;
+        const fg = active ? t.text.primary : t.text.secondary;
         return (
           <Pressable
             key={tab.key}
@@ -59,17 +60,15 @@ export function SectionTabs<K extends string = string>({
             hitSlop={{ top: 4, bottom: 4 }}
             style={({ pressed }) => [
               st.pill,
-              active
-                ? { backgroundColor: t.action.primary }
-                : { backgroundColor: idle, borderWidth: StyleSheet.hairlineWidth, borderColor: t.border.hairline },
-              pressed && !active ? { opacity: 0.7 } : null,
+              pressed && !active ? { backgroundColor: t.surface.fill } : null,
             ]}>
+            {active ? <View pointerEvents="none" style={[st.underline, { backgroundColor: t.action.primary }]} /> : null}
             {tab.icon ? <IconSymbol name={tab.icon} size={14} color={fg} /> : null}
-            <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[st.label, { color: active ? t.text.onAction : t.text.secondary }]}>
+            <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[st.label, { color: fg }]}>
               {tab.label}
             </Text>
             {tab.count != null ? (
-              <View style={[st.count, { backgroundColor: active ? 'rgba(127,127,135,0.35)' : t.surface.card }]}>
+              <View style={[st.count, { backgroundColor: t.surface.fill }]}>
                 <Text style={[st.countText, { color: fg }]}>{tab.count}</Text>
               </View>
             ) : null}
@@ -81,11 +80,14 @@ export function SectionTabs<K extends string = string>({
 }
 
 const st = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  track: { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 4 },
   pill: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
-    minHeight: 36, paddingHorizontal: 16, borderRadius: radius.pill,
+    minHeight: 36, paddingHorizontal: 12, borderRadius: radius.control,
   },
+  // Пряма риска активної вкладки: окремий шар, без радіуса й тіні.
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0 },
   label: { fontSize: 13, fontFamily: fontFamily.semibold },
   count: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   countText: { fontSize: 11, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] },

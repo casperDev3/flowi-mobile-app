@@ -108,7 +108,7 @@ export function PillButton({
         {
           minHeight: height,
           paddingHorizontal: size === 'sm' ? space[4] : space[5],
-          borderRadius: radius.pill,
+          borderRadius: radius.control, // Fluent 2: кнопки — 4 (паритет із вебом .ds-btn)
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',

@@ -101,7 +101,7 @@ export function ProjectTransactionForm({
           <View style={[st.handle, { backgroundColor: ds.text.muted }]} />
           <Text style={{ color: ds.text.primary, fontSize: 20, lineHeight: 26, fontFamily: fontFamily.semibold, marginBottom: 12 }}>{tr.finProjectTxTitle}</Text>
 
-          <View accessibilityRole="radiogroup" style={[st.segment, { ...gs.subtle }]}>
+          <View accessibilityRole="radiogroup" style={[st.segment, { borderBottomColor: ds.border.hairline }]}>
             {(['expense', 'income'] as const).map(t => {
               const on = t === type;
               const label = t === 'income' ? tr.income : tr.expense;
@@ -112,8 +112,9 @@ export function ProjectTransactionForm({
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on, checked: on }}
                   accessibilityLabel={label}
-                  style={[st.segmentBtn, on && { backgroundColor: ds.action.primary }]}>
-                  <Text style={{ color: on ? ds.text.onAction : ds.text.primary, fontFamily: fontFamily.semibold, fontSize: 13 }}>{label}</Text>
+                  style={st.segmentBtn}>
+                  {on ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0, backgroundColor: ds.action.primary }} /> : null}
+                  <Text style={{ color: on ? ds.text.primary : ds.text.secondary, fontFamily: fontFamily.semibold, fontSize: 13 }}>{label}</Text>
                 </TouchableOpacity>
               );
             })}
@@ -245,8 +246,9 @@ function ChipRow({ items, value, onChange, c }: {
 const st = StyleSheet.create({
   sheet: { borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card, padding: space.cardPadding, paddingBottom: 36 },
   handle: { width: 38, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: 14 },
-  segment: { flexDirection: 'row', borderRadius: radius.pill, padding: 4 },
-  segmentBtn: { flex: 1, minHeight: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // Fluent 2: прозора доріжка з лінією знизу; активний — пряма риска 2 px.
+  segment: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  segmentBtn: { flex: 1, minHeight: 40, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 12, fontFamily: fontFamily.semibold, marginTop: 16, marginBottom: 6 },
   input: { minHeight: 48, borderRadius: radius.control, paddingHorizontal: space[4], fontSize: 18, fontFamily: fontFamily.medium, borderWidth: 1, ...dsType.numeric },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },

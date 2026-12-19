@@ -84,11 +84,13 @@ export function OmniPillTabs<K extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
             hitSlop={{ top: 4, bottom: 4 }}
+            // Fluent 2: прозоре тло, активна — пряма риска 2 px знизу (borderRadius 0).
             style={({ pressed }) => [
               st.pill,
-              { backgroundColor: active ? t.action.primary : t.surface.card, opacity: pressed ? 0.75 : 1 },
+              { backgroundColor: pressed ? t.surface.fill : 'transparent' },
             ]}>
-            <Text numberOfLines={1} style={{ color: active ? t.text.onAction : t.text.secondary, fontSize: 13, fontFamily: fontFamily.semibold }}>
+            {active ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0, backgroundColor: t.action.primary }} /> : null}
+            <Text numberOfLines={1} style={{ color: active ? t.text.primary : t.text.secondary, fontSize: 13, fontFamily: fontFamily.semibold }}>
               {tab.label}
             </Text>
           </Pressable>
@@ -195,5 +197,5 @@ const st = StyleSheet.create({
   chip: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 16, lineHeight: 22, fontFamily: fontFamily.semibold },
   subtitle: { fontSize: 12, lineHeight: 16, fontFamily: fontFamily.regular },
-  pill: { minHeight: 36, paddingHorizontal: 16, borderRadius: radius.pill, justifyContent: 'center' },
+  pill: { minHeight: 36, paddingHorizontal: 16, borderRadius: radius.control, justifyContent: 'center' },
 });

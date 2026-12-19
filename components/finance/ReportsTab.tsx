@@ -202,7 +202,7 @@ export function ReportsTab(props: ReportsTabProps) {
   const groups = pnl.groups.filter(g => costFilter === 'all' || g.cost === costFilter);
   const structureCard = (
     <BentoCard compact style={st.card} title={tr.finStructure} icon="chart.pie.fill" accent="coral">
-      <View accessibilityRole="radiogroup" style={[st.segment, { backgroundColor: c.dim, alignSelf: 'flex-start', marginBottom: 12 }]}>
+      <View accessibilityRole="radiogroup" style={[st.segment, { borderBottomColor: c.t.border.hairline, alignSelf: 'flex-start', marginBottom: 12 }]}>
         {(['all', 'fixed', 'variable'] as const).map(k => {
           const on = costFilter === k;
           const label = k === 'all' ? tr.finCostAll : costKindLabel(k, tr);
@@ -213,8 +213,9 @@ export function ReportsTab(props: ReportsTabProps) {
               accessibilityRole="radio"
               accessibilityState={{ selected: on, checked: on }}
               accessibilityLabel={label}
-              style={[st.segmentBtn, on && { backgroundColor: c.action }]}>
-              <Text style={{ color: on ? c.onAction : c.text, fontSize: 13, fontFamily: fontFamily.semibold }}>{label}</Text>
+              style={st.segmentBtn}>
+              {on ? <View pointerEvents="none" style={[st.underline, { backgroundColor: c.action }]} /> : null}
+              <Text style={{ color: on ? c.text : c.sub, fontSize: 13, fontFamily: fontFamily.semibold }}>{label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -346,7 +347,7 @@ export function ReportsTab(props: ReportsTabProps) {
 
   const forecastCard = (
     <BentoCard compact style={st.card} title={tr.finForecastTitle} icon="chart.line.uptrend.xyaxis" accent="lime" headerRight={
-        <View accessibilityRole="radiogroup" style={[st.segment, { backgroundColor: c.dim }]}>
+        <View accessibilityRole="radiogroup" style={[st.segment, { borderBottomColor: c.t.border.hairline }]}>
           {([30, 90] as const).map(h => {
             const on = horizon === h;
             return (
@@ -355,8 +356,9 @@ export function ReportsTab(props: ReportsTabProps) {
                 onPress={() => setHorizon(h)}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on, checked: on }}
-                style={[st.segmentBtn, on && { backgroundColor: c.action }]}>
-                <Text style={{ color: on ? c.onAction : c.text, fontSize: 13, fontFamily: fontFamily.semibold }}>
+                style={st.segmentBtn}>
+                {on ? <View pointerEvents="none" style={[st.underline, { backgroundColor: c.action }]} /> : null}
+                <Text style={{ color: on ? c.text : c.sub, fontSize: 13, fontFamily: fontFamily.semibold }}>
                   {h === 30 ? tr.finForecast30 : tr.finForecast90}
                 </Text>
               </TouchableOpacity>
@@ -483,8 +485,10 @@ const st = StyleSheet.create({
   reportsCell: { flex: 1, minWidth: 0 },
   card: { marginBottom: space.cardGapCompact },
   warnChip: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  segment: { flexDirection: 'row', borderRadius: radius.pill, padding: 4 },
-  segmentBtn: { minHeight: 34, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  // Fluent 2: прозора доріжка з прямою лінією знизу; активний — пряма риска 2 px.
+  segment: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  segmentBtn: { minHeight: 34, paddingHorizontal: 14, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0 },
   bar: { height: 6, borderRadius: radius.pill, marginTop: 6, overflow: 'hidden' },
   hint: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: radius.nestedCompact, padding: 12, marginTop: 8 },
   smallBtn: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },

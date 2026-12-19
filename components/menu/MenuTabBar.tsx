@@ -47,6 +47,7 @@ export function MenuTabBar({
       accessibilityLabel={tr.menu.tabsLabel}
       style={[
         st.bar,
+        { borderBottomColor: c.border },
         stretch ? { alignSelf: 'stretch' } : { alignSelf: 'flex-start' },
       ]}>
       {tabs.map((tab) => {
@@ -61,13 +62,15 @@ export function MenuTabBar({
             accessibilityState={{ selected: on }}
             accessibilityLabel={label}
             hitSlop={SEG_HIT}
-            style={[st.seg, stretch && st.segStretch, { backgroundColor: on ? c.primary : c.card }]}>
-            <Text numberOfLines={1} style={{ color: on ? c.onPrimary : c.sub, fontSize: 13, fontFamily: fontFamily.semibold }}>
+            // Fluent 2 (паритет із вебом .ds-tab): прозоре тло, активна — пряма риска 2 px.
+            style={[st.seg, stretch && st.segStretch]}>
+            {on ? <View pointerEvents="none" style={[st.underline, { backgroundColor: c.primary }]} /> : null}
+            <Text numberOfLines={1} style={{ color: on ? c.text : c.sub, fontSize: 13, fontFamily: fontFamily.semibold }}>
               {LABELS[tab]}
             </Text>
             {count > 0 ? (
-              <View style={[st.count, { backgroundColor: on ? c.onPrimary : c.primary }]}>
-                <Text style={[st.countText, { color: on ? c.primary : c.onPrimary }]}>{count > 99 ? '99+' : count}</Text>
+              <View style={[st.count, { backgroundColor: c.primary }]}>
+                <Text style={[st.countText, { color: c.onPrimary }]}>{count > 99 ? '99+' : count}</Text>
               </View>
             ) : null}
           </TouchableOpacity>
@@ -78,17 +81,18 @@ export function MenuTabBar({
 }
 
 const st = StyleSheet.create({
-  // Omni SectionTabs: окремі pill (активна — чорна), без скляної смуги-підкладки.
-  bar: { flexDirection: 'row', borderRadius: 999, paddingVertical: 4, gap: 6 },
+  // Fluent 2 (як SectionTabs): прозорі вкладки, пряма лінія hairline знизу.
+  bar: { flexDirection: 'row', paddingTop: 4, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   seg: {
     flexDirection: 'row',
     minHeight: 40,
     paddingHorizontal: 16,
-    borderRadius: 999,
+    borderRadius: 4,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
   },
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0 },
   segStretch: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 6 },
   count: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
   countText: { fontSize: 11, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] },

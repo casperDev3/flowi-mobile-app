@@ -52,7 +52,7 @@ export function Chip({
         {
           minHeight: 36,
           paddingHorizontal: space[4],
-          borderRadius: radius.pill,
+          borderRadius: radius.control, // Fluent 2: чипи — 4 (паритет із вебом .ds-chip)
           flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',

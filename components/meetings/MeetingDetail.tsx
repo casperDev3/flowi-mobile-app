@@ -221,9 +221,9 @@ export function MeetingDetailBody({
         </View>
       ) : null}
 
-      {/* Omni: вкладки деталі — pill-таби; активна — чорна pill. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ marginBottom: 10 }} contentContainerStyle={{ gap: 6 }}>
-        {tabs.map(item => <TouchableOpacity key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => selectTab(item.id)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.pill, backgroundColor: tab === item.id ? t.action.primary : t.surface.subtle }}><Text style={{ color: tab === item.id ? t.text.onAction : t.text.secondary, fontFamily: fontFamily.semibold, fontSize: 13 }}>{item.label}</Text></TouchableOpacity>)}
+      {/* Fluent 2 (паритет із вебом .ds-tab): прозорі вкладки, активна — пряма риска 2 px. */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ marginBottom: 10, flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.border.hairline }} contentContainerStyle={{ gap: 4 }}>
+        {tabs.map(item => <TouchableOpacity key={item.id} accessibilityRole="tab" accessibilityState={{ selected: tab === item.id }} onPress={() => selectTab(item.id)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: radius.control }}>{tab === item.id ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0, backgroundColor: t.action.primary }} /> : null}<Text style={{ color: tab === item.id ? t.text.primary : t.text.secondary, fontFamily: fontFamily.semibold, fontSize: 13 }}>{item.label}</Text></TouchableOpacity>)}
       </ScrollView>
       <View style={{ display: tab === 'info' ? 'flex' : 'none' }}>
       {/* Date */}

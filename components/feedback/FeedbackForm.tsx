@@ -154,7 +154,7 @@ export function FeedbackForm({
         <Text style={[st.sheetTitle, { color: c.text }]} accessibilityRole="header">{title}</Text>
 
         {isNew ? (
-          <View style={[st.segment, { backgroundColor: glassOf(t).surfaceSubtle }]} accessibilityRole="tablist">
+          <View style={[st.segment, { borderBottomColor: t.border.hairline }]} accessibilityRole="tablist">
             {(['idea', 'bug'] as const).map(kind => {
               const active = draft.kind === kind;
               return (
@@ -163,9 +163,10 @@ export function FeedbackForm({
                   onPress={() => switchKind(kind)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
-                  style={[st.segmentBtn, active && { backgroundColor: t.action.primary }]}>
-                  <IconSymbol name={kind === 'bug' ? 'ladybug.fill' : 'lightbulb.fill'} size={12} color={active ? t.text.onAction : c.sub} />
-                  <Text style={{ color: active ? t.text.onAction : c.sub, fontFamily: fontFamily.semibold, fontSize: 13 }}>
+                  style={st.segmentBtn}>
+                  {active ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0, backgroundColor: t.action.primary }} /> : null}
+                  <IconSymbol name={kind === 'bug' ? 'ladybug.fill' : 'lightbulb.fill'} size={12} color={active ? t.text.primary : c.sub} />
+                  <Text style={{ color: active ? t.text.primary : c.sub, fontFamily: fontFamily.semibold, fontSize: 13 }}>
                     {kind === 'bug' ? tr.fbTypeBug : tr.fbTypeIdea}
                   </Text>
                 </TouchableOpacity>
@@ -429,8 +430,9 @@ export function FeedbackForm({
 const st = StyleSheet.create({
   sheet:      { borderRadius: Atlas.radius.xxlarge, padding: 20, paddingTop: 4, overflow: 'hidden', flexShrink: 1 },
   sheetTitle: { fontSize: 20, fontFamily: fontFamily.semibold, marginBottom: 12 },
-  segment:    { flexDirection: 'row', borderRadius: 999, padding: 4, marginBottom: 4 },
-  segmentBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, minHeight: 40, borderRadius: 999 },
+  // Fluent 2: вкладки — прозорі, лінія знизу, активна — пряма риска 2 px.
+  segment:    { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
+  segmentBtn: { flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 8, minHeight: 40, borderRadius: 4 },
   label:      { fontSize: 12, fontFamily: fontFamily.medium, marginBottom: 8, marginTop: 16 },
   input:      { borderRadius: Atlas.radius.medium, padding: 12, minHeight: 44, fontSize: 14, fontFamily: fontFamily.regular, borderWidth: 1.5 },
   multi:      { minHeight: 84 },

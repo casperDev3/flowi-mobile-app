@@ -2,8 +2,9 @@
  * components/layout-zones/ViewModeSwitch.tsx — перемикач «Список / Колонки»
  * (Layout System v2.4).
  *
- * Сегментований pill-перемикач: активний сегмент — чорна pill action.primary
- * + text.onAction («ви тут», як SectionTabs і таб-бар). Де стоїть:
+ * Сегментований перемикач Fluent 2 (паритет із вебом .ds-segmented,
+ * 2026-12-19): прозора доріжка з прямою лінією знизу, активний сегмент —
+ * text.primary + пряма риска 2 px (окремий View, borderRadius 0). Де стоїть:
  *   • планшет — у тонкій смузі шапки (AppHeader `viewSwitch`);
  *   • телефон — унизу шухляди сайдбара (SidebarDrawer) для розділу в фокусі.
  * Ролі: radiogroup / radio + checked. Ціль дотику — 44pt (сегмент 36 + hitSlop).
@@ -28,7 +29,7 @@ export function ViewModeSwitch({ value, onChange, compact, fullWidth, style, tes
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }) {
-  const { t, rt } = useDSTheme();
+  const { t } = useDSTheme();
   const s = useZoneStrings();
   const items: { key: ZoneView; label: string; icon: 'list.bullet' | 'rectangle.3.group' }[] = [
     { key: 'list', label: s.viewList, icon: 'list.bullet' },
@@ -41,13 +42,13 @@ export function ViewModeSwitch({ value, onChange, compact, fullWidth, style, tes
       accessibilityLabel={s.viewSwitch}
       style={[
         st.track,
-        { backgroundColor: rt ? t.surface.card : t.surface.subtle, borderColor: t.border.hairline },
+        { borderBottomColor: t.border.hairline },
         fullWidth ? { alignSelf: 'stretch' } : null,
         style,
       ]}>
       {items.map(it => {
         const on = it.key === value;
-        const fg = on ? t.text.onAction : t.text.secondary;
+        const fg = on ? t.text.primary : t.text.secondary;
         return (
           <Pressable
             key={it.key}
@@ -60,9 +61,9 @@ export function ViewModeSwitch({ value, onChange, compact, fullWidth, style, tes
             style={({ pressed }) => [
               st.seg,
               fullWidth ? { flex: 1 } : null,
-              on ? { backgroundColor: t.action.primary } : null,
-              pressed && !on ? { opacity: 0.7 } : null,
+              pressed && !on ? { backgroundColor: t.surface.fill } : null,
             ]}>
+            {on ? <View pointerEvents="none" style={[st.underline, { backgroundColor: t.action.primary }]} /> : null}
             <IconSymbol name={it.icon} size={14} color={fg} />
             {compact ? null : (
               <Text numberOfLines={1} maxFontSizeMultiplier={1.4} style={[st.label, { color: fg }]}>{it.label}</Text>
@@ -76,12 +77,13 @@ export function ViewModeSwitch({ value, onChange, compact, fullWidth, style, tes
 
 const st = StyleSheet.create({
   track: {
-    flexDirection: 'row', alignItems: 'center', gap: 2, padding: 2,
-    borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, alignSelf: 'flex-start',
+    flexDirection: 'row', alignItems: 'center', gap: 2,
+    borderBottomWidth: StyleSheet.hairlineWidth, alignSelf: 'flex-start',
   },
   seg: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    minHeight: 36, minWidth: 44, paddingHorizontal: 12, borderRadius: radius.pill,
+    minHeight: 36, minWidth: 44, paddingHorizontal: 12, borderRadius: radius.control,
   },
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0 },
   label: { fontSize: 13, fontFamily: fontFamily.semibold },
 });

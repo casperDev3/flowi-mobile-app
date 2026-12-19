@@ -764,8 +764,9 @@ export const TAB_BAR_TINT = {
   // DS v2: активна вкладка — text.primary (а сама іконка — у pill
   // action.primary), неактивна — text.secondary. Знебарвлення лишилось:
   // «ви тут» тепер читається заливкою pill, а не насиченістю.
-  light: { active: '#111113', inactive: '#6B6B73' },
-  dark:  { active: '#F2F2F3', inactive: '#B9B9BF' },
+  // Паритет із вебом app/fluent.css (2026-12-19): text.primary / text.secondary.
+  light: { active: '#1B1B1F', inactive: '#55555D' },
+  dark:  { active: '#E4E4E7', inactive: '#B1B1B8' },
 } as const;
 
 /**
@@ -774,7 +775,7 @@ export const TAB_BAR_TINT = {
  * TAB_BAR_TINT рахується і проти нього (__tests__/audit-tabbar-a11y.test.tsx).
  * TAB_BAR_BG_MEASURED вище лишається для панелі простору проєкту.
  */
-export const TAB_BAR_BG = { light: '#FFFFFF', dark: '#1A1A1D' } as const;
+export const TAB_BAR_BG = { light: '#FFFFFF', dark: '#222226' } as const;
 
 /**
  * Кегль підпису таба. Було 10pt — найдрібніший текст застосунку.

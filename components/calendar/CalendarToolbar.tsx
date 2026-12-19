@@ -76,7 +76,7 @@ export function CalendarToolbar({
   showDone, onToggleDone, onlyMine, onToggleOnlyMine, canFilterMine, showFilters = true, wide, c, tr,
 }: CalendarToolbarProps) {
   const segments = (
-    <View accessibilityRole="tablist" style={[st.segments, { backgroundColor: c.card }, wide && { width: 300 }]}>
+    <View accessibilityRole="tablist" style={[st.segments, { borderBottomColor: c.border }, wide && { width: 300 }]}>
       {CALENDAR_VIEWS.map(v => {
         const active = v === view;
         return (
@@ -85,8 +85,10 @@ export function CalendarToolbar({
             onPress={() => onViewChange(v)}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            style={[st.segment, { backgroundColor: active ? c.select : 'transparent' }]}>
-            <Text style={{ fontSize: 13, fontFamily: fontFamily.semibold, color: active ? c.onSelect : c.sub }}>{tr[VIEW_KEYS[v]]}</Text>
+            // Fluent 2 (паритет із вебом .ds-tab): прозоре тло, активна — пряма риска 2 px.
+            style={st.segment}>
+            {active ? <View pointerEvents="none" style={[st.underline, { backgroundColor: c.select }]} /> : null}
+            <Text style={{ fontSize: 13, fontFamily: fontFamily.semibold, color: active ? c.text : c.sub }}>{tr[VIEW_KEYS[v]]}</Text>
           </TouchableOpacity>
         );
       })}
@@ -152,8 +154,9 @@ export function CalendarToolbar({
 }
 
 const st = StyleSheet.create({
-  segments: { flexDirection: 'row', borderRadius: radius.pill, padding: 4 },
-  segment: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
+  segments: { flexDirection: 'row', borderBottomWidth: StyleSheet.hairlineWidth },
+  segment: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control },
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0 },
   navRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   navBtn: { width: 44, height: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.pill, maxWidth: 200 },

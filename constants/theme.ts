@@ -20,25 +20,43 @@ import { Platform, type TextStyle, type ViewStyle } from 'react-native';
 
 // ─── Кольори ──────────────────────────────────────────────────────────────────
 
+/*
+ * Палітра — паритет із вебом flowi-web-app/app/fluent.css (Fluent 2, 2026-12-19).
+ * Правило: у темній темі вищий шар = світліший (canvas < card < subtle <
+ * elevated), жодних чистих #000/#FFF для поверхонь і основного тексту в темній.
+ * У світлій — білі картки на сіруватому полотні, subtle трохи темніший за картку.
+ * Контраст (WCAG): muted/secondary ≥ 4.5:1 на canvas/card/subtle/elevated/fill;
+ * межі контролів, кільце вибору й активні індикатори — ≥ 3:1 (border.stroke).
+ * border.control — декоративна межа (як веб --ds-control-border), НЕ для 3:1.
+ * fillHover — лише стан натискання, не поверхня під текст.
+ */
 const light = {
   bg: {
-    canvas: '#F1F1F3',
+    canvas: '#F4F4F6',
   },
   surface: {
     card: '#FFFFFF',
-    subtle: '#F5F5F7',
+    subtle: '#F6F6F8',
     elevated: '#FFFFFF',
+    /** Заливка контенту/контролів (веб --ds-content-fill). */
+    fill: '#EFEFF2',
+    /** Натиснутий/hover стан заливки (веб --ds-content-fill-hover). */
+    fillHover: '#E7E7EB',
     overlay: 'rgba(17,17,19,0.40)',
     glass: 'rgba(255,255,255,0.72)',
   },
   border: {
-    hairline: '#E8E8EC',
+    hairline: '#E6E6EA',
+    /** Декоративна межа контролу (веб --ds-control-border) — < 3:1. */
+    control: '#D9D9DE',
+    /** Доступна межа: поля, чекбокси, індикатори ≥ 3:1 (веб --ds-stroke-accessible). */
+    stroke: '#85858E',
   },
   text: {
-    primary: '#111113',
-    secondary: '#5C5C64',
-    /** Лише placeholder, disabled і декоративний текст — НЕ підписи (контраст < 4.5:1). */
-    muted: '#A1A1AA',
+    primary: '#1B1B1F',
+    secondary: '#55555D',
+    /** Placeholder, мета — ≥ 4.5:1 на canvas/card/subtle/fill (веб --ds-text-muted). */
+    muted: '#6B6B73',
     onAction: '#FFFFFF',
     onAccent: '#111113',
   },
@@ -68,14 +86,16 @@ const light = {
   },
   focus: {
     ring: '#B8A4F8',
+    /** Кільце вибору / рамка вибраного елемента ≥ 3:1 (веб --ds-selection-ring). */
+    selection: '#85858E',
   },
   state: {
-    disabledBg: '#F5F5F7',
+    disabledBg: '#F6F6F8',
     disabledText: '#A1A1AA',
   },
   skeleton: {
-    base: '#ECECEF',
-    highlight: '#F7F7F9',
+    base: '#EFEFF2',
+    highlight: '#F6F6F8',
   },
   gradient: {
     /** ЛИШЕ promo-блоки (Upgrade to Pro тощо) разом із frosted glass. */
@@ -97,7 +117,7 @@ const light = {
   },
   /**
    * Omni: «темна» виділена картка (одна на сторінку максимум — напр. найближча
-   * зустріч). Світла тема — чорнильна #11141B, темна — піднята #2C2C2E.
+   * зустріч). Світла тема — чорнильна #11141B, темна — піднята #2D2D32.
    * Текст: primary ≥ 15:1, secondary ≥ 7:1 в обох темах; CTA — біла pill.
    */
   featured: {
@@ -120,30 +140,39 @@ export type DSTheme = {
 };
 
 /**
- * Нейтрально-сіра шкала темної теми (RC1, 2026-11-22). Чіткі кроки
- * яскравості canvas → card → elevated → hover, суцільна межа 1 px. Паритет із
- * вебом (app/globals.css, `--ds-*` у темних блоках) — canvas ОДИН на обох.
- * Контрасти — docs/release-rc1/dark-theme.md (scripts/dark-contrast.js).
+ * Нейтрально-сіра шкала темної теми. Паритет із вебом app/fluent.css
+ * (2026-12-19): вищий шар — світліший, canvas < card < subtle < elevated <
+ * fill < fillHover; без чистого #000/#FFF для поверхонь і тексту.
+ * Контрасти — __tests__/dark-theme-rc1.test.ts.
  */
 export const darkScale = {
-  canvas: '#0E0E10',
-  card: '#1A1A1D',
-  /** Піднята поверхня: поля вводу, вкладені блоки, поповери, аркуші. */
-  elevated: '#232327',
-  hover: '#2C2C31',
+  canvas: '#1A1A1D',
+  card: '#222226',
+  /** Вкладені блоки, поля вводу, чипи (веб --ds-surface-subtle). */
+  subtle: '#2A2A2F',
+  /** Піднята поверхня: поповери, аркуші, діалоги (веб --ds-surface-elevated). */
+  elevated: '#2D2D32',
+  /** Заливка контенту/контролів, тиха кнопка (веб --ds-content-fill). */
+  fill: '#303035',
+  /** Натиснутий/hover стан заливки — лише стан, не поверхня під текст. */
+  fillHover: '#38383E',
+  /** Стан hover/pressed рядка (= fill: тут muted ще ≥ 4.5:1). */
+  hover: '#303035',
   border: '#34343A',
-  /** Сильніша межа вкладених блоків і чипів (декоративна, не контрол). */
-  borderStrong: '#45454C',
+  /** Декоративна межа контролу / вкладених блоків (веб --ds-control-border), < 3:1. */
+  borderStrong: '#3F3F46',
   /**
-   * WCAG 1.4.11 (rc1): межа полів вводу й контролів форм. ТОЙ САМИЙ hex, що
-   * веб `--ds-control-border` (flowi-web-app/app/globals.css): ≥ 3:1 на canvas
-   * (4.28), card (3.86), elevated (3.48) і hover (#2C2C31 → 3.08).
-   * Таблиця — docs/release-rc1/dark-theme.md.
+   * WCAG 1.4.11: межа полів вводу й контролів форм, кільце вибору, активні
+   * індикатори — веб `--ds-stroke-accessible` / `--ds-selection-ring`:
+   * ≥ 3:1 на canvas (4.08), card (3.73), subtle (3.36), elevated (3.22), fill (3.09).
    */
-  controlBorder: '#76767E',
-  textPrimary: '#F2F2F3',
-  textSecondary: '#B9B9BF',
-  textMuted: '#93939B',
+  controlBorder: '#7A7A83',
+  textPrimary: '#E4E4E7',
+  textSecondary: '#B1B1B8',
+  textMuted: '#9A9AA2',
+  disabledBg: '#26262A',
+  skeletonBase: '#2A2A2F',
+  skeletonHighlight: '#323237',
 } as const;
 
 /**
@@ -176,26 +205,31 @@ const dark: DSTheme = {
   },
   surface: {
     card: darkScale.card,
-    subtle: darkScale.elevated,
+    subtle: darkScale.subtle,
     elevated: darkScale.elevated,
+    fill: darkScale.fill,
+    fillHover: darkScale.fillHover,
     overlay: 'rgba(0,0,0,0.60)',
-    glass: 'rgba(26,26,29,0.96)',
+    glass: 'rgba(34,34,38,0.96)',
   },
   border: {
     hairline: darkScale.border,
+    control: darkScale.borderStrong,
+    stroke: darkScale.controlBorder,
   },
   text: {
     primary: darkScale.textPrimary,
     secondary: darkScale.textSecondary,
     muted: darkScale.textMuted,
-    onAction: '#111113',
+    onAction: '#18181B',
     onAccent: '#111113',
   },
   action: {
-    primary: '#F4F4F5',
-    primaryHover: '#FFFFFF',
-    primaryPressed: '#D4D4D8',
-    secondary: darkScale.hover,
+    // Приглушений світлий (zinc-300), не майже білий: на canvas не «світиться» плямою.
+    primary: '#D4D4D8',
+    primaryHover: '#E4E4E7',
+    primaryPressed: '#BEBEC4',
+    secondary: darkScale.fill,
     secondaryText: darkScale.textPrimary,
   },
   accent: {
@@ -213,14 +247,15 @@ const dark: DSTheme = {
   },
   focus: {
     ring: '#B8A4F8',
+    selection: darkScale.controlBorder,
   },
   state: {
-    disabledBg: '#202023',
+    disabledBg: darkScale.disabledBg,
     disabledText: '#6A6A72',
   },
   skeleton: {
-    base: darkScale.elevated,
-    highlight: darkScale.hover,
+    base: darkScale.skeletonBase,
+    highlight: darkScale.skeletonHighlight,
   },
   gradient: {
     iridescent: ['#1E3A66', '#5A2752', '#6B4419'],
@@ -232,11 +267,11 @@ const dark: DSTheme = {
     aiCard: ['rgba(127,11,232,0.30)', 'rgba(244,170,45,0.12)'],
   },
   featured: {
-    bg: darkScale.hover,
+    bg: darkScale.elevated,
     text: darkScale.textPrimary,
     textSecondary: '#C7C7CC',
-    action: '#F4F4F5',
-    actionText: '#111113',
+    action: '#D4D4D8',
+    actionText: '#18181B',
     hairline: 'rgba(255,255,255,0.10)',
   },
 };
@@ -335,9 +370,9 @@ const glassLight: GlassTokens = {
       shadowOffset: { width: 0, height: 8 },
     },
   }),
-  solid: { card: '#FFFFFF', strong: '#FFFFFF', subtle: '#F5F5F7' },
+  solid: { card: '#FFFFFF', strong: '#FFFFFF', subtle: '#F6F6F8' },
   mesh: {
-    base: '#F1F0F5',
+    base: '#F4F4F6',
     blobs: [
       { color: '#B8A4F8', opacity: 0.22, cx: 0.08, cy: 0.04, rx: 0.85, ry: 0.42 }, // лаванда, вгорі ліворуч
       { color: '#DDF54A', opacity: 0.18, cx: 0.98, cy: 0.1, rx: 0.7, ry: 0.34 },    // лайм, вгорі праворуч
@@ -362,7 +397,7 @@ const glassLight: GlassTokens = {
 const glassDark: GlassTokens = {
   surface: darkScale.card,
   surfaceStrong: darkScale.elevated,
-  surfaceSubtle: darkScale.elevated,
+  surfaceSubtle: darkScale.subtle,
   rim: darkScale.border,
   rimShade: darkScale.border,
   highlight: 'rgba(255,255,255,0)',
@@ -379,7 +414,7 @@ const glassDark: GlassTokens = {
       shadowOffset: { width: 0, height: 1 },
     },
   }),
-  solid: { card: darkScale.card, strong: darkScale.elevated, subtle: darkScale.elevated },
+  solid: { card: darkScale.card, strong: darkScale.elevated, subtle: darkScale.subtle },
   mesh: {
     // Без кольорових плям: тло = canvas (той самий, що на вебі).
     base: darkScale.canvas,
@@ -410,8 +445,8 @@ export const glass: Readonly<Record<DSScheme, GlassTokens>> = { light: glassLigh
  * під ним видно лише розмиту пляму кольору, а не текст. «Зменшити
  * прозорість» → суцільна `solid`. Паритет із вебом `--ds-overlay-*`.
  *
- * Контраст: text.secondary на `solid` — 4.9:1 (світла #6B6B73 на #F6F6F8),
- * 8.0:1 (темна #B9B9BF на #232327); на композиті fill+blur — не гірше.
+ * Контраст: text.secondary на `solid` — 6.84:1 (світла #55555D на #F6F6F8),
+ * 6.43:1 (темна #B1B1B8 на #2D2D32); на композиті fill+blur — не гірше.
  */
 export type OverlayTokens = {
   /** Заливка поверх блюру. */
@@ -447,7 +482,7 @@ export const overlay: Readonly<Record<DSScheme, OverlayTokens>> = {
     scrimBlurIntensity: 18,
   },
   dark: {
-    fill: 'rgba(35,35,39,0.97)',
+    fill: 'rgba(45,45,50,0.97)',
     fillNoBlur: darkScale.elevated,
     solid: darkScale.elevated,
     blurIntensity: 90,
@@ -545,13 +580,17 @@ export function accentRoles(accent: GlassAccent, isDark: boolean): GlassAccentRo
 
 // ─── Форма ────────────────────────────────────────────────────────────────────
 
-/** Радіуси: картки 16, вкладені 12, контроли 10, pill (компактні варіанти — 14 / 10). */
+/**
+ * Радіуси Fluent 2 (паритет із вебом app/fluent.css, 2026-12-19): контроли,
+ * кнопки, поля, вкладені блоки — 4; картки — 8. pill лишається круглим —
+ * лише для аватарів, крапок статусу, перемикачів і справжніх pill-бейджів.
+ */
 export const radius = {
-  card: 16,
-  cardCompact: 14,
-  nested: 12,
-  nestedCompact: 10,
-  control: 10,
+  card: 8,
+  cardCompact: 8,
+  nested: 4,
+  nestedCompact: 4,
+  control: 4,
   pill: 999,
 } as const;
 

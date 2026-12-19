@@ -117,9 +117,9 @@ export interface HealthTabBarProps {
 }
 
 /**
- * Смуга вкладок за Omni (DS v2.2, як SectionTabs): активна — суцільна pill
- * action.primary (чорна; у темній — біла) з text.onAction; решта — тиха
- * subtle-pill з волосяним обідком і text.secondary (≥ 4.5:1). Бейдж справ —
+ * Смуга вкладок Fluent 2 (як SectionTabs): прозорі вкладки, активна —
+ * text.primary + пряма риска 2 px знизу; решта — text.secondary (≥ 4.5:1).
+ * Під рядком — пряма лінія hairline. Бейдж справ —
  * коралом (алерт).
  *
  * На телефоні скролиться горизонтально, а не тисне шість підписів у ширину
@@ -158,17 +158,17 @@ export function HealthTabBar({ value, onChange, tr, c, preventionBadge = 0, layo
         accessibilityState={{ selected: active }}
         accessibilityLabel={badge > 0 ? `${meta.a11yLabel(tr)}, ${badge}` : meta.a11yLabel(tr)}
         hitSlop={{ top: 2, bottom: 2 }}
-        style={[s.tab, !lay.scroll && s.tabFill, active
-          ? { backgroundColor: k.action.primary, borderWidth: StyleSheet.hairlineWidth, borderColor: k.action.primary }
-          : { backgroundColor: c.dim, borderWidth: StyleSheet.hairlineWidth, borderColor: k.border.hairline },
-        ]}>
-        {lay.showIcons && <IconSymbol name={meta.icon} size={14} color={active ? k.text.onAction : k.text.secondary} />}
+        // Fluent 2 (паритет із вебом .ds-tab, 2026-12-19): прозоре тло, активна —
+        // text.primary + пряма риска 2 px знизу окремим View (borderRadius 0).
+        style={[s.tab, !lay.scroll && s.tabFill]}>
+        {active ? <View pointerEvents="none" style={[s.underline, { backgroundColor: k.action.primary }]} /> : null}
+        {lay.showIcons && <IconSymbol name={meta.icon} size={14} color={active ? k.text.primary : k.text.secondary} />}
         <Text
           numberOfLines={1}
           adjustsFontSizeToFit={!lay.scroll}
           minimumFontScale={0.8}
           maxFontSizeMultiplier={1.4}
-          style={[s.label, !lay.scroll && s.labelFill, { color: active ? k.text.onAction : k.text.secondary }]}>
+          style={[s.label, !lay.scroll && s.labelFill, { color: active ? k.text.primary : k.text.secondary }]}>
           {label}
         </Text>
         {badge > 0 && (
@@ -182,7 +182,7 @@ export function HealthTabBar({ value, onChange, tr, c, preventionBadge = 0, layo
 
   if (!lay.scroll) {
     return (
-      <View accessibilityRole="tablist" style={s.fillRow}>
+      <View accessibilityRole="tablist" style={[s.fillRow, s.track, { borderBottomColor: k.border.hairline }]}>
         {tabs}
       </View>
     );
@@ -194,6 +194,7 @@ export function HealthTabBar({ value, onChange, tr, c, preventionBadge = 0, layo
       onLayout={e => { viewW.current = e.nativeEvent.layout.width; }}
       keyboardShouldPersistTaps="handled"
       showsHorizontalScrollIndicator={false}
+      style={[s.track, { borderBottomColor: k.border.hairline }]}
       contentContainerStyle={s.row}
       accessibilityRole="tablist">
       {tabs}
@@ -202,10 +203,12 @@ export function HealthTabBar({ value, onChange, tr, c, preventionBadge = 0, layo
 }
 
 const s = StyleSheet.create({
-  row:     { flexDirection: 'row', gap: 8, paddingRight: 4 },
+  row:     { flexDirection: 'row', gap: 4, paddingRight: 4 },
+  track:   { flexGrow: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0 },
   // Планшет: ряд на всю ширину шапки, але не ширший за стелю дашборда — і по центру.
   fillRow: { flexDirection: 'row', gap: HEALTH_TAB_GAP, width: '100%', maxWidth: Layout.wideMaxWidth, alignSelf: 'center' },
-  tab:     { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40 },
+  tab:     { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 4, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40 },
   // Ширина за вмістом (flexBasis 'auto') + рівний розподіл залишку. Раніше
   // flex:1 давав УСІМ вкладкам однакову ширину, і найдовша «Профілактика» з
   // бейджем на iPad portrait стискала шрифт — помітно дрібніше за сусідів.

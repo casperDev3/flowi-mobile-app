@@ -351,7 +351,7 @@ export function ProjectZoneFooter({ name, onOpen, onEdit }: { name: string; onOp
 
 const st = StyleSheet.create({
   openBtn: {
-    minHeight: 44, paddingHorizontal: 16, borderRadius: radius.pill,
+    minHeight: 44, paddingHorizontal: 16, borderRadius: radius.control,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
   },
   openText: { fontSize: 14, fontFamily: fontFamily.semibold },
@@ -372,7 +372,7 @@ const st = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   dotLg: { width: 12, height: 12, borderRadius: 6, marginTop: 8 },
   muted: { fontSize: 13, fontFamily: fontFamily.regular },
-  roleChip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, paddingHorizontal: 10, borderRadius: radius.pill },
+  roleChip: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 28, paddingHorizontal: 10, borderRadius: radius.control },
   detailHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingTop: 4 },
   description: { fontSize: 14, lineHeight: 20, fontFamily: fontFamily.regular, marginTop: 8 },
   bigNum: { fontSize: 32, fontFamily: fontFamily.light ?? fontFamily.regular, letterSpacing: -0.6, fontVariant: ['tabular-nums'] },

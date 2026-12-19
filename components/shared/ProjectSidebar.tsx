@@ -26,7 +26,7 @@
  */
 import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActiveTimersSidebarCard } from '@/components/time/ActiveTimersSidebarCard';
@@ -97,7 +97,7 @@ export function ProjectSidebar({
   const accent = project?.color ?? '#7C3AED';
 
   // DS v2.1 (Liquid Glass): скло над mesh, як особистий сайдбар. Активний
-  // розділ — Omni-pill (див. activeBg нижче); довільний колір проєкту не
+  // розділ — тонована заливка + пряма смужка (див. activeBg); довільний колір проєкту не
   // гарантує контрасту іконки/підпису, тож він лишається на
   // плитці-ідентичності й картці таймерів.
   const t = dsTokens(isDark);
@@ -109,15 +109,14 @@ export function ProjectSidebar({
     text:     t.text.primary,
     sub:      t.text.secondary,
     accent,
-    // Omni (DS v2.2): активний розділ — чорна pill action.primary (у темній —
-    // біла) з text.onAction, як в особистому сайдбарі й таб-барі.
-    activeBg: t.action.primary,
-    onActive: t.text.onAction,
-    activeText: t.text.onAction,
+    // Fluent 2 (паритет із вебом, 2026-12-19): активний розділ — тиха заливка
+    // surface.fill + пряма смужка 3 px ліворуч (окремий View, borderRadius 0),
+    // без тіні; текст і іконка — text.primary.
+    activeBg: t.surface.fill,
+    onActive: t.text.primary,
+    activeText: t.text.primary,
+    activeBar: t.action.primary,
   };
-  const activeExtra = reduceTransparency ? null : (Platform.OS === 'ios'
-    ? { shadowColor: '#000', shadowOpacity: isDark ? 0.4 : 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } }
-    : null);
 
   const goSection = (route: string) => router.push(route as never);
   const name = project?.name ?? '';
@@ -133,7 +132,8 @@ export function ProjectSidebar({
         accessibilityRole="menuitem"
         accessibilityState={{ selected: active }}
         accessibilityLabel={label}
-        style={[st.row, collapsed && st.rowCollapsed, active && { backgroundColor: c.activeBg }, active && activeExtra]}>
+        style={[st.row, collapsed && st.rowCollapsed, active && { backgroundColor: c.activeBg }]}>
+        {active ? <View pointerEvents="none" style={[st.activeBar, { backgroundColor: c.activeBar }]} /> : null}
         <IconSymbol name={icon} size={18} color={active ? c.onActive : c.sub} />
         {!collapsed && (
           <Text numberOfLines={1} style={{ color: active ? c.activeText : c.text, fontSize: 14, fontFamily: active ? fontFamily.semibold : fontFamily.medium, flex: 1 }}>
@@ -261,10 +261,12 @@ const st = StyleSheet.create({
   avatar:     { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontSize: 15, fontFamily: fontFamily.semibold },
   brand:      { fontSize: 16, fontFamily: fontFamily.semibold, flex: 1 },
-  iconBtn:    { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
+  iconBtn:    { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control },
   groupHead:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32, paddingHorizontal: 10, borderRadius: Atlas.radius.small },
   groupTitle: { fontSize: 12, fontFamily: fontFamily.medium },
   sep:        { height: StyleSheet.hairlineWidth, marginHorizontal: 8, marginVertical: 8 },
-  row:        { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 12, borderRadius: radius.pill },
+  row:        { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 12, borderRadius: radius.control },
+  // Пряма смужка активного розділу (не рамка на заокругленому блоці).
+  activeBar:  { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 0 },
   rowCollapsed: { justifyContent: 'center', paddingHorizontal: 0 },
 });

@@ -301,7 +301,7 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
   // DS v2.1 (Liquid Glass): сайдбар — скло над mesh (GlassBackdrop + заливка
   // glass.surface + спекулярний обідок праворуч); у шухляді телефона —
   // суцільна surface.card. «Зменшити прозорість» → суцільна surface.card.
-  // Активний пункт — Omni-pill (див. activeStyle нижче).
+  // Активний пункт — тонована заливка + пряма смужка ліворуч (див. activeStyle).
   const t = dsTokens(isDark);
   const g = glassTokens(isDark);
   const reduceTransparency = useReduceTransparency();
@@ -312,20 +312,19 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
     sub:      t.text.secondary,
     accent:   t.text.primary,
   };
-  // Omni (DS v2.2): активний пункт — суцільна чорна pill action.primary (у
-  // темній — біла) з text.onAction, як активна вкладка розділу й таб-бару.
-  // Акцент модуля лишається на іконці: тонований кружок (tint) з ink-іконкою
-  // у неактивних пунктах; в активному кружок нейтральний поверх pill.
+  // Fluent 2 (паритет із вебом app/fluent.css, 2026-12-19): активний пункт —
+  // тиха тонована заливка surface.fill (muted ≥ 4.5:1 на ній) + ПРЯМА смужка
+  // 3 px ліворуч окремим View з borderRadius 0 (див. activeBar). Без тіні й
+  // світіння: тінь/рамка на заокругленому блоці гнеться дугою по радіусу.
+  // Акцент модуля — лише колір іконки; кружок під іконкою прозорий (як на вебі).
   const activeStyle = (_accent: GlassAccent) => ({
-    backgroundColor: t.action.primary,
-    ...(Platform.OS === 'ios' && !reduceTransparency
-      ? { shadowColor: '#000', shadowOpacity: isDark ? 0.4 : 0.18, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } }
-      : null),
+    backgroundColor: t.surface.fill,
   });
-  const activeIcon = (_accent: GlassAccent) => t.text.onAction;
-  const activeText = (_accent: GlassAccent) => t.text.onAction;
-  const iconChip = (accent: GlassAccent, active: boolean) => ({
-    backgroundColor: active ? (isDark ? 'rgba(17,17,19,0.10)' : 'rgba(255,255,255,0.16)') : g.accent[accent].tint,
+  const activeBar = <View pointerEvents="none" style={[st.activeBar, { backgroundColor: t.action.primary }]} />;
+  const activeIcon = (accent: GlassAccent) => g.accent[accent].ink;
+  const activeText = (_accent: GlassAccent) => t.text.primary;
+  const iconChip = (_accent: GlassAccent, _active: boolean) => ({
+    backgroundColor: 'transparent',
   });
   const idleIcon = (accent: GlassAccent) => g.accent[accent].ink;
   // Картка таймерів має власну підкладку — скло subtle, не pill активного пункту.
@@ -488,6 +487,7 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
                     accessibilityState={{ selected: active }}
                     {...pinA11y(item)}
                     style={[st.row, pinnedGroup && { flex: 1 }, active && activeStyle(accent)]}>
+                    {active ? activeBar : null}
                     <View style={[st.rowChip, iconChip(accent, active)]}>
                       <IconSymbol name={item.icon} size={16} color={active ? activeIcon(accent) : idleIcon(accent)} />
                     </View>
@@ -618,6 +618,7 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
                       accessibilityState={{ selected: active }}
                       {...pinA11y(item)}
                       style={[st.railItem, active && activeStyle(accent)]}>
+                      {active ? activeBar : null}
                       <View style={[st.railChip, active ? null : iconChip(accent, false)]}>
                         <IconSymbol name={item.icon} size={18} color={active ? activeIcon(accent) : idleIcon(accent)} />
                       </View>
@@ -673,7 +674,7 @@ const st = StyleSheet.create({
   groupCount: { fontSize: 12, fontFamily: fontFamily.medium, marginBottom: 4, fontVariant: ['tabular-nums'] },
   // 44 — мінімальний тач-таргет за HIG; на планшеті промахуються частіше,
   // бо палець тягнеться через увесь екран.
-  row:        { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 8, paddingRight: 14, borderRadius: radius.pill },
+  row:        { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingLeft: 8, paddingRight: 14, borderRadius: radius.control },
   // Omni: тонований кружок акценту модуля навколо іконки пункту.
   rowChip:    { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   railChip:   { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
@@ -685,8 +686,11 @@ const st = StyleSheet.create({
   railGroupGap: { marginTop: 8 },
   // 44×44 — мінімальний тач-таргет; у рейці підпису немає, тож площа кнопки —
   // єдине, у що цілиться палець.
-  iconBtn:    { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
-  railItem:   { width: 52, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
+  iconBtn:    { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control },
+  railItem:   { width: 52, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control },
+  // Пряма смужка активного пункту: окремий View, borderRadius 0, відступ від
+  // кутів 8 — не торкається заокруглення рядка.
+  activeBar:  { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 0 },
   railBadge:  { position: 'absolute', top: 10, right: 12 },
   railCount:  { position: 'absolute', bottom: 4, fontSize: 10, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] },
   // Крапка «поточний розділ усередині» на згорнутому заголовку групи.

@@ -90,7 +90,7 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
         </View>
 
         <Text style={[st.section, { color: t.text.secondary }]}>{tr.theme}</Text>
-        <View style={[st.segment, { backgroundColor: t.surface.subtle }]} accessibilityRole="radiogroup">
+        <View style={[st.segment, { borderBottomColor: t.border.hairline }]} accessibilityRole="radiogroup">
           {themes.map(opt => {
             const active = theme === opt.key;
             return (
@@ -100,9 +100,10 @@ export function AccountSheet({ visible, onClose }: { visible: boolean; onClose: 
                 accessibilityRole="radio"
                 accessibilityState={{ checked: active }}
                 accessibilityLabel={opt.label}
-                style={[st.segItem, active ? { backgroundColor: t.action.primary } : null]}>
-                <IconSymbol name={opt.icon} size={16} color={active ? t.text.onAction : t.text.secondary} />
-                <Text numberOfLines={1} style={[st.segText, { color: active ? t.text.onAction : t.text.secondary }]}>{opt.label}</Text>
+                style={st.segItem}>
+                {active ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0, backgroundColor: t.action.primary }} /> : null}
+                <IconSymbol name={opt.icon} size={16} color={active ? t.text.primary : t.text.secondary} />
+                <Text numberOfLines={1} style={[st.segText, { color: active ? t.text.primary : t.text.secondary }]}>{opt.label}</Text>
               </Pressable>
             );
           })}
@@ -121,7 +122,8 @@ const st = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48, paddingHorizontal: 16, borderRadius: radius.nested },
   rowText: { flex: 1, fontSize: 15, fontFamily: fontFamily.medium },
   section: { fontSize: 12, fontFamily: fontFamily.semibold, marginTop: 4 },
-  segment: { flexDirection: 'row', borderRadius: radius.pill, padding: 4, gap: 4 },
-  segItem: { flex: 1, minHeight: 44, borderRadius: radius.pill, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  // Fluent 2: прозора доріжка з лінією знизу; активний — пряма риска 2 px.
+  segment: { flexDirection: 'row', gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
+  segItem: { flex: 1, minHeight: 44, borderRadius: radius.control, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   segText: { fontSize: 13, fontFamily: fontFamily.semibold },
 });

@@ -128,7 +128,7 @@ interface CalGridProps {
 /** Місячна сітка вибору дня. Експортована для «Перенести → Інша дата…». */
 export function CalGrid({ year, month, markedDays, selectedDate, onPrevMonth, onNextMonth, onSelectDay, accent, border, sub, text, lang }: CalGridProps) {
   // DS v2: вибраний день — коло action.primary, сьогодні — обвідка text.primary.
-  // Схема — за кольором тексту з палітри батька (text.primary світлої теми = #111113).
+  // Схема — за кольором тексту з палітри батька (порівняння з токеном text.primary світлої теми).
   const t = dsTokens(text !== dsTokens(false).text.primary);
   const selBg = t.action.primary;
   const selFg = t.text.onAction;

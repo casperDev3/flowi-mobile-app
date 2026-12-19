@@ -17,7 +17,7 @@ Decisions were locked on 2026-11-22.
 | Watch keychain service | `com.casper3.f-tracking-app.watch` | `app.flowi.mobile.watch` |
 | URL scheme | `ftrackingapp://` | `flowi://` is primary; `ftrackingapp://` stays as an alias (both are registered) |
 | Apple Team | `D28SUT8PH4` (old account) | `FLOWI_APPLE_TEAM_ID` env → `app.config.js`; it is not in `app.json` |
-| Version | 1.3.0 / build 1 | **1.4.0** / build `YYMMDDn` (currently `2611221`) |
+| Version | 1.3.0 / build 1 | **1.4.1** / build counter 1, 2, 3… (was `YYMMDDn` up to 1.4.0) |
 
 The source of truth is `app.json`, plus a thin `app.config.js` layer that adds the Team ID and
 `google-services.json` from env or `~/.flowi-signing`. `/ios` and `/android` are in `.gitignore`. The local copies
@@ -68,8 +68,8 @@ separate step, and the parsers must learn `flowi:` first (see §8).
 ## 3. Build number
 
 ```bash
-npm run build-number            # today; n=1, or +1 if a build already happened today (max 9)
-npm run build-number -- --n 2   # explicit n
+npm run build-number            # current + 1 (a legacy YYMMDDn number resets to 1); no reset on a version bump: Play needs versionCode to only grow
+npm run build-number -- --n 2   # explicit number
 npm run build-number -- --version 1.4.1   # also changes the marketing version
 npm run build-number:check      # check that every location agrees (exit 1 on mismatch)
 ```

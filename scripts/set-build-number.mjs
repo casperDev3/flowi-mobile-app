@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 /**
- * scripts/set-build-number.mjs — номер збірки YYMMDDn, ОДНАКОВИЙ для iOS
- * (buildNumber / CFBundleVersion / CURRENT_PROJECT_VERSION усіх таргетів:
- * застосунок, віджет, годинник) і Android (versionCode).
+ * scripts/set-build-number.mjs — номер збірки: наскрізний лічильник 1, 2, 3…
+ * (з 1.4.1; до того був YYMMDDn). ОДНАКОВИЙ для iOS (buildNumber /
+ * CFBundleVersion / CURRENT_PROJECT_VERSION усіх таргетів: застосунок, віджет,
+ * годинник) і Android (versionCode). Не скидається при зміні версії —
+ * Google Play вимагає, щоб versionCode лише зростав.
  *
- *   node scripts/set-build-number.mjs              # сьогодні; n = 1 або +1, якщо сьогодні вже збирали
- *   node scripts/set-build-number.mjs --n 3        # явний n (1..9)
- *   node scripts/set-build-number.mjs --date 2026-11-22
+ *   node scripts/set-build-number.mjs              # +1 до поточного (старий YYMMDDn → 1)
+ *   node scripts/set-build-number.mjs --n 3        # явний номер
  *   node scripts/set-build-number.mjs --check      # лише перевірити, що всі місця узгоджені
  *   node scripts/set-build-number.mjs --version 1.4.1  # заодно змінити marketing-версію
  *
@@ -27,35 +28,31 @@ const FILES = {
   pkg: path.join(ROOT, 'package.json'),
 };
 
-export function datePrefix(d) {
-  const yy = String(d.getFullYear() % 100).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yy}${mm}${dd}`;
+/** Старий формат YYMMDDn (7 цифр) — до переходу на лічильник. */
+export function isLegacyDateBuild(current) {
+  return /^\d{7}$/.test(String(current ?? ''));
 }
 
-/** Наступний номер: той самий день → n+1, інший день → n=1. */
-export function nextBuildNumber(current, date, explicitN) {
-  const prefix = datePrefix(date);
+/** Наступний номер: явний n, або поточний + 1 (старий YYMMDDn / відсутній → 1). */
+export function nextBuildNumber(current, explicitN) {
   let n;
   if (explicitN != null) n = explicitN;
   else {
     const cur = String(current ?? '');
-    n = cur.length === 7 && cur.startsWith(prefix) ? Number(cur.slice(6)) + 1 : 1;
+    n = /^\d+$/.test(cur) && !isLegacyDateBuild(cur) ? Number(cur) + 1 : 1;
   }
-  if (!Number.isInteger(n) || n < 1 || n > 9) {
-    throw new Error(`n має бути 1..9 (отримано ${n}); більше 9 збірок на день не передбачено`);
+  if (!Number.isInteger(n) || n < 1 || n >= 1000000) {
+    throw new Error(`номер збірки має бути цілим 1..999999 (отримано ${n})`);
   }
-  return Number(`${prefix}${n}`);
+  return n;
 }
 
 function parseArgs(argv) {
-  const out = { n: null, date: null, check: false, version: null };
+  const out = { n: null, check: false, version: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--check') out.check = true;
     else if (a === '--n') out.n = Number(argv[++i]);
-    else if (a === '--date') out.date = argv[++i];
     else if (a === '--version') out.version = argv[++i];
     else throw new Error(`Невідомий аргумент: ${a}`);
   }
@@ -127,8 +124,8 @@ function report({ found, versions }) {
   const builds = new Set(found.map(([, v]) => v));
   const vers = new Set(versions.map(([, v]) => v));
   for (const [k, v] of [...found, ...versions]) console.log(`  ${k.padEnd(42)} ${v}`);
-  const ok = builds.size === 1 && vers.size === 1 && /^\d{7}$/.test([...builds][0] ?? '');
-  console.log(ok ? 'OK: номер збірки й версія узгоджені' : 'РОЗБІЖНІСТЬ: номер збірки/версія різняться або не YYMMDDn');
+  const ok = builds.size === 1 && vers.size === 1 && /^[1-9]\d{0,5}$/.test([...builds][0] ?? '');
+  console.log(ok ? 'OK: номер збірки й версія узгоджені' : 'РОЗБІЖНІСТЬ: номер збірки/версія різняться або номер не 1..999999');
   return ok;
 }
 
@@ -138,9 +135,7 @@ function main() {
     process.exit(report(collect()) ? 0 : 1);
   }
   if (args.version && !/^\d+\.\d+\.\d+$/.test(args.version)) throw new Error(`--version має бути X.Y.Z: ${args.version}`);
-  const date = args.date ? new Date(`${args.date}T12:00:00`) : new Date();
-  if (Number.isNaN(date.getTime())) throw new Error(`--date некоректна: ${args.date}`);
-  const build = nextBuildNumber(collect().current, date, args.n);
+  const build = nextBuildNumber(collect().current, args.n);
   apply(build, args.version);
   console.log(`Номер збірки: ${build}${args.version ? `, версія ${args.version}` : ''}`);
   process.exit(report(collect()) ? 0 : 1);

@@ -42,7 +42,7 @@ describe('release identity', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     expect(app.version).toBe(pkg.version);
     expect(app.version).toMatch(/^1\.4\.\d+$/);
-    expect(String(app.android.versionCode)).toMatch(/^\d{7}$/);
+    expect(String(app.android.versionCode)).toMatch(/^[1-9]\d{0,5}$/);
     expect(app.ios.buildNumber).toBe(String(app.android.versionCode));
     execFileSync(process.execPath, [path.join(ROOT, 'scripts/set-build-number.mjs'), '--check'], { stdio: 'pipe' });
   });

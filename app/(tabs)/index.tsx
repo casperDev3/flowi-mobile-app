@@ -115,6 +115,9 @@ import {
   type TaskListQuery,
 } from '@/utils/taskListView';
 import { TaskCompactCard } from '@/components/tasks/TaskCompactCard';
+import { TaskGroupsPanel, sectionsByStatus } from '@/components/tasks/TaskGroupsPanel';
+import { useTaskPeriodStrings } from '@/components/tasks/taskPeriodStrings';
+import { normalizeTaskGroups, type TaskGroup } from '@/utils/taskGroups';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { taskMarkdownLabels, taskToMarkdown } from '@/utils/taskMarkdown';
 import { isWeekTask } from '@/utils/taskToday';
@@ -326,6 +329,23 @@ export default function TasksScreen() {
       for (const id of ids) void stopTimerForTask(id);
     },
   });
+  /**
+   * Групи задач (utils/taskGroups.ts). Задачі групи живуть у смузі груп і зі
+   * списку/колонок дня ЗНИКАЮТЬ — одна задача не показується двічі.
+   */
+  const { items: taskGroupsRaw, setItems: setTaskGroupsRaw, reload: reloadTaskGroups } = useSyncedList<TaskGroup>('task_groups', { enabled: initialized });
+  const taskGroups = useMemo(() => normalizeTaskGroups(taskGroupsRaw), [taskGroupsRaw]);
+  const setTaskGroups = useCallback<React.Dispatch<React.SetStateAction<TaskGroup[]>>>(
+    next => setTaskGroupsRaw(prev => {
+      const base = normalizeTaskGroups(prev);
+      return typeof next === 'function' ? next(base) : next;
+    }),
+    [setTaskGroupsRaw],
+  );
+  const groupedIds = useMemo(() => new Set(taskGroups.flatMap(group => group.taskIds)), [taskGroups]);
+  const tasksById = useMemo(() => new Map(tasks.map(task => [task.id, task])), [tasks]);
+  /** Задачі з масової дії «До групи» — вибір групи в TaskGroupsPanel. */
+  const [groupPickIds, setGroupPickIds] = useState<string[] | null>(null);
   const [activeMonth, setActiveMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<Filter>('active');
@@ -361,6 +381,7 @@ export default function TasksScreen() {
   }, [isWide, extraPeriod]);
   /** Поточний період випадного списку (планшет). */
   const period: TaskPeriod = scopeToPeriod(scope, noDeadline, extraPeriod);
+  const periodStrings = useTaskPeriodStrings();
   const selectPeriod = useCallback((next: TaskPeriod) => {
     const mapped = periodToScope(next);
     setScope(mapped.scope);
@@ -465,8 +486,8 @@ export default function TasksScreen() {
   }, []);
 
   const loadAll = useCallback(async () => {
-    await Promise.all([reloadTasks(), loadOthers()]);
-  }, [reloadTasks, loadOthers]);
+    await Promise.all([reloadTasks(), reloadTaskGroups(), loadOthers()]);
+  }, [reloadTasks, reloadTaskGroups, loadOthers]);
 
   // Проєкти, спринти й статуси екран лише читає — чужий запис (пул синку,
   // сторінка проєкту) перечитується одразу, без pull-to-refresh.
@@ -819,16 +840,22 @@ export default function TasksScreen() {
     [filteredAll, listQuery, storedTaskStatuses, today],
   );
 
+  /** Список дня без задач, що лежать у групах (вони — у смузі груп). */
+  const listFiltered = useMemo(
+    () => (groupedIds.size ? filtered.filter(t => !groupedIds.has(t.id)) : filtered),
+    [filtered, groupedIds],
+  );
+
   // Overdue tasks pulled into a dedicated top section (list view, active/all filter only)
   const overdueItems = useMemo(
-    () => overdueForList(filtered, filter, true),
-    [filtered, filter],
+    () => overdueForList(listFiltered, filter, true),
+    [listFiltered, filter],
   );
 
   // For groups we exclude overdue tasks when the overdue section is shown
   const groupsSource = useMemo(
-    () => overdueItems.length > 0 ? filtered.filter(t => !isOverdue(t)) : filtered,
-    [filtered, overdueItems],
+    () => overdueItems.length > 0 ? listFiltered.filter(t => !isOverdue(t)) : listFiltered,
+    [listFiltered, overdueItems],
   );
 
   const groupLabels = useMemo<GroupLabels>(() => ({
@@ -1463,10 +1490,11 @@ export default function TasksScreen() {
     const one = ids.length === 1 ? tasks.find(t => t.id === ids[0]) : undefined;
     return [
       { key: 'done', label: tr.completed, icon: 'checkmark.circle.fill' as const, onPress: bulkMarkDone, testID: 'bulk-done' },
+      { key: 'group', label: tr.taskGroups.toGroup, icon: 'rectangle.stack' as const, onPress: () => { setGroupPickIds(ids); clearBulk(); }, testID: 'bulk-to-group' },
       ...(one ? [{ key: 'copy', label: tr.copyTask, icon: 'doc.on.doc' as const, onPress: () => { copyTask(one); clearBulk(); }, testID: 'bulk-copy' }] : []),
       { key: 'delete', label: tr.delete, icon: 'trash.fill' as const, tone: 'danger' as const, onPress: () => deleteTasksBulk(ids), testID: 'bulk-delete' },
     ];
-  }, [bulkIds, tasks, tr.completed, tr.copyTask, tr.delete, bulkMarkDone, copyTask, clearBulk, deleteTasksBulk]);
+  }, [bulkIds, tasks, tr.completed, tr.copyTask, tr.delete, tr.taskGroups.toGroup, bulkMarkDone, copyTask, clearBulk, deleteTasksBulk]);
 
   /** Свайп рядка вліво (телефон і планшет): «Виконано», «Видалити». */
   const swipeActionsFor = useCallback((task: Task) => [
@@ -2501,17 +2529,74 @@ export default function TasksScreen() {
     if (zoneState.view !== 'columns') return [] as (KanbanColumn & { tasks: Task[] })[];
     const cols = [...taskStatuses].sort((a, b) => a.position - b.position);
     const byCol = new Map<string, Task[]>(cols.map(col => [col.id, []]));
-    for (const task of filtered) {
+    for (const task of listFiltered) {
       const col = personalDisplayColumn(task, storedTaskStatuses);
       const bucket = byCol.get(col.id);
       if (bucket) bucket.push(task);
     }
     return cols.map(col => ({ key: col.id, title: col.name, color: col.color, count: byCol.get(col.id)?.length ?? 0, tasks: byCol.get(col.id) ?? [] }));
-  }, [zoneState.view, taskStatuses, filtered, storedTaskStatuses]);
+  }, [zoneState.view, taskStatuses, listFiltered, storedTaskStatuses]);
+
+  // ─── Групи задач ───────────────────────────────────────────────────────────
+  const canEditTaskRow = (task: Task): boolean => !task.projectId
+    || taskRights(task, projectRoles[task.projectId] ?? 'owner', String(user?.id ?? ''), isWsMirrorTask(task, integrations) ? { wsEditors: wsSummaryFor(task.projectId, integrations)?.wsEditors ?? [] } : undefined).execute;
+  /** Кандидати в групу — рівно те, що зараз у списку дня, незавершене, без чужої групи; плюс обрані. */
+  const groupPickerTasks = (groupId: string | null, seed: readonly string[]): Task[] => {
+    const own = new Set(seed);
+    const inOther = new Set(taskGroups.filter(group => group.id !== groupId).flatMap(group => group.taskIds));
+    const out: Task[] = [];
+    for (const id of seed) {
+      const task = tasksById.get(id);
+      if (task) out.push(task);
+    }
+    for (const task of filtered) {
+      if (own.has(task.id) || inOther.has(task.id) || task.status === 'done') continue;
+      out.push(task);
+    }
+    return out;
+  };
+  const groupSectionsOf = (list: readonly Task[]) =>
+    sectionsByStatus(list, taskStatuses, task => personalDisplayColumn(task, storedTaskStatuses));
+  const renderGroupCard = (task: Task, mode: { kind: 'group' } | { kind: 'picker'; selected: boolean; onPress: () => void }) => (
+    <TaskCompactCard
+      wsFields={wsFieldsFromMap(task, wsFieldsMap)}
+      task={task}
+      statusColumn={scopedTaskStatusColumn(task, storedTaskStatuses)}
+      onPress={mode.kind === 'picker' ? mode.onPress : handleSelectTask}
+      onToggle={mode.kind === 'group' && canEditTaskRow(task) ? handleToggleTask : undefined}
+      c={c}
+      isDark={isDark}
+      projects={projects}
+      sprints={sprints}
+      overdueLabel={tr.overdueSection}
+      priorityLabel={priorityA11y(task)}
+      subtasksLabel={tr.subtasks}
+      assigneeLabel={assigneeLabelFor(task)}
+      selected={mode.kind === 'picker' ? mode.selected : false}
+      selectionMode={mode.kind === 'picker'}
+    />
+  );
+  const allInGroups = listFiltered.length === 0 && filtered.length > 0;
 
   const listHeader = (
     <>
             {!isWide && filterBar}
+
+            {initialized && filter !== 'done' ? (
+              <TaskGroupsPanel
+                groups={taskGroups}
+                setGroups={setTaskGroups}
+                tasksById={tasksById}
+                pickerTasks={groupPickerTasks}
+                periodLabel={periodStrings.periods[period]}
+                sectionsOf={groupSectionsOf}
+                renderCard={renderGroupCard}
+                canEdit={canEditTaskRow}
+                onToggle={handleToggleTask}
+                bulkIds={groupPickIds}
+                onBulkDone={() => setGroupPickIds(null)}
+              />
+            ) : null}
 
             {/* Skeleton — перший завантаження */}
             {!initialized && (
@@ -2666,6 +2751,10 @@ export default function TasksScreen() {
             )}
 
             {/* Empty state */}
+            {!todayEmpty && allInGroups ? (
+              <Text style={{ color: c.sub, fontSize: 14, textAlign: 'center', paddingVertical: 24 }}>{tr.taskGroups.allInGroups}</Text>
+            ) : null}
+
             {!todayEmpty && filtered.length === 0 && (
               <View style={{ alignItems: 'center', paddingVertical: 56 }}>
                 <IconSymbol name="checklist" size={40} color={c.sub} />

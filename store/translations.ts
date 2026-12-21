@@ -1,5 +1,48 @@
 export type Lang = 'uk' | 'en';
 
+export type TaskGroupsKey =
+  | 'title'
+  | 'newGroup'
+  | 'emptyHint'
+  | 'startAll'
+  | 'stopAll'
+  | 'doneAll'
+  | 'restoreAll'
+  | 'settings'
+  | 'running'
+  | 'removeFromGroup'
+  | 'startTimer'
+  | 'stopTimer'
+  | 'allDone'
+  | 'emptyGroup'
+  | 'editorNew'
+  | 'syncHint'
+  | 'name'
+  | 'namePlaceholder'
+  | 'nameRequired'
+  | 'color'
+  | 'behaviour'
+  | 'stopOthers'
+  | 'stopOthersHint'
+  | 'hideDone'
+  | 'tasks'
+  | 'fromPeriod'
+  | 'selectedCount'
+  | 'search'
+  | 'nothingFound'
+  | 'noFree'
+  | 'create'
+  | 'save'
+  | 'delete'
+  | 'deleteTitle'
+  | 'deleteBody'
+  | 'toGroup'
+  | 'pickGroup'
+  | 'allInGroups'
+  | 'skipped'
+  | 'expand'
+  | 'collapse';
+
 export type IntegrationsHubKey =
   | 'title'
   | 'cardWorksection'
@@ -3569,6 +3612,8 @@ export interface Translations {
   integrationForm: { connectionLabel: string; connectionLabelPlaceholder: string };
   // ── end area: integrations-errors ──
   // ── area: integrations-hub (worksection-2way §13) ──
+  /** Групи задач на екрані «Завдання» (utils/taskGroups.ts). */
+  taskGroups: Record<TaskGroupsKey, string>;
   integrationsHub: Record<IntegrationsHubKey, string>;
   // ── end area: integrations-hub ──
   // ── area: watch-devices (docs/specs/watch-lockscreen-v1.md §13.1) ──
@@ -7028,6 +7073,49 @@ const uk: Translations = {
   },
   integrationForm: { connectionLabel: 'Назва підключення', connectionLabelPlaceholder: 'Наприклад, команда продукту' },
   // ── end area: integrations-errors ──
+  taskGroups: {
+    title: 'Групи задач',
+    newGroup: 'Нова група',
+    emptyHint: 'Обʼєднуйте задачі в групи, щоб запускати таймер і відмічати їх разом. Задачі можна додати й зі списку: довгий тап → «До групи».',
+    startAll: 'Запустити таймер для всіх задач групи',
+    stopAll: 'Зупинити таймери групи',
+    doneAll: 'Відмітити всі задачі групи виконаними',
+    restoreAll: 'Повернути всі задачі групи в роботу',
+    settings: 'Налаштування групи',
+    running: '{n} йде',
+    removeFromGroup: 'Прибрати «{title}» з групи',
+    startTimer: 'Запустити таймер «{title}»',
+    stopTimer: 'Зупинити таймер «{title}»',
+    allDone: 'Усі задачі виконано',
+    emptyGroup: 'У групі ще немає задач — додайте їх у налаштуваннях',
+    editorNew: 'Нова група задач',
+    syncHint: 'Групи синхронізуються між вашими пристроями',
+    name: 'Назва',
+    namePlaceholder: 'Напр. «Ранкова рутина» чи «Клієнт А»',
+    nameRequired: 'Вкажіть назву групи',
+    color: 'Колір',
+    behaviour: 'Поведінка',
+    stopOthers: '«Запустити всі» зупиняє таймери інших задач',
+    stopOthersHint: 'Щоб час не рахувався паралельно на роботу поза групою',
+    hideDone: 'Ховати виконані задачі в розгорнутій групі',
+    tasks: 'Задачі групи',
+    fromPeriod: 'з періоду «{period}»',
+    selectedCount: 'Обрано: {n}',
+    search: 'Пошук задачі',
+    nothingFound: 'Нічого не знайдено',
+    noFree: 'Немає вільних задач у періоді «{period}»',
+    create: 'Створити',
+    save: 'Зберегти',
+    delete: 'Видалити групу',
+    deleteTitle: 'Видалити групу «{name}»?',
+    deleteBody: 'Самі задачі лишаться — зникне лише група.',
+    toGroup: 'До групи',
+    pickGroup: 'Додати в групу',
+    allInGroups: 'Усі задачі цього періоду — у групах вище',
+    skipped: '«{name}»: пропущено {n} — немає прав на задачу',
+    expand: 'Розгорнути групу «{name}»',
+    collapse: 'Згорнути групу «{name}»',
+  },
   // ── area: integrations-hub (worksection-2way §13) ──
   integrationsHub: {
     title: 'Інтеграції',
@@ -10608,6 +10696,49 @@ const en: Translations = {
   },
   integrationForm: { connectionLabel: 'Connection name', connectionLabelPlaceholder: 'For example, product team' },
   // ── end area: integrations-errors ──
+  taskGroups: {
+    title: 'Task groups',
+    newGroup: 'New group',
+    emptyHint: 'Group tasks to start timers and complete them together. You can also add tasks from the list: long-press → “To group”.',
+    startAll: 'Start timer for all tasks in the group',
+    stopAll: 'Stop the group timers',
+    doneAll: 'Mark all tasks in the group done',
+    restoreAll: 'Return all tasks in the group to work',
+    settings: 'Group settings',
+    running: '{n} running',
+    removeFromGroup: 'Remove “{title}” from the group',
+    startTimer: 'Start timer “{title}”',
+    stopTimer: 'Stop timer “{title}”',
+    allDone: 'All tasks are done',
+    emptyGroup: 'No tasks in this group yet — add them in settings',
+    editorNew: 'New task group',
+    syncHint: 'Groups sync across your devices',
+    name: 'Name',
+    namePlaceholder: 'E.g. “Morning routine” or “Client A”',
+    nameRequired: 'Enter a group name',
+    color: 'Color',
+    behaviour: 'Behaviour',
+    stopOthers: '“Start all” stops timers of other tasks',
+    stopOthersHint: 'So time isn’t tracked in parallel on work outside the group',
+    hideDone: 'Hide done tasks in the expanded group',
+    tasks: 'Group tasks',
+    fromPeriod: 'from “{period}”',
+    selectedCount: 'Selected: {n}',
+    search: 'Search tasks',
+    nothingFound: 'Nothing found',
+    noFree: 'No free tasks in “{period}”',
+    create: 'Create',
+    save: 'Save',
+    delete: 'Delete group',
+    deleteTitle: 'Delete group “{name}”?',
+    deleteBody: 'The tasks stay — only the group is removed.',
+    toGroup: 'To group',
+    pickGroup: 'Add to group',
+    allInGroups: 'All tasks of this period are in the groups above',
+    skipped: '“{name}”: skipped {n} — no rights to the task',
+    expand: 'Expand group “{name}”',
+    collapse: 'Collapse group “{name}”',
+  },
   // ── area: integrations-hub (worksection-2way §13) ──
   integrationsHub: {
     title: 'Integrations',

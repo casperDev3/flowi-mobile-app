@@ -93,6 +93,12 @@ export const SYNC_ARRAY_KEYS = [
   // потрапляє (сервер тримає звʼязок проєкту в Project.client_id і віддає
   // його лише власнику). Адитивно — SYNC_CONTRACT_VERSION лишається 2.
   'clients',
+  // Групи задач (utils/taskGroups.ts): {name, color, taskIds[], order, …}.
+  // Належність — у групі, а не в задачі (учасник проєкту може писати в задачу
+  // лише поля виконання). Лише особистий потік. id ВИПАДКОВИЙ (`tg-<uuid4>`).
+  // Адитивно — версія лишається 2. Паритет із веб lib/sync-contract.ts і
+  // сервером core/sync_contract.py.
+  'task_groups',
 ] as const;
 
 export type SyncArrayKey = (typeof SYNC_ARRAY_KEYS)[number];

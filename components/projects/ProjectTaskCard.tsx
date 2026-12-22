@@ -27,7 +27,7 @@ import { LinkedNotesSection } from '@/components/notes/LinkedNotesSection';
 import { CommentsSection } from '@/components/shared/CommentsSection';
 import { AnimatedCheck } from '@/components/shared/AnimatedCheck';
 import type { RecurrenceRule } from '@/components/shared/MeetingFormSheet';
-import { TeamTaskPanel, hasTeamContext } from '@/components/projects/TeamTaskPanel';
+import { TeamTaskPanel, hasTeamContext, useStickyTeamTab } from '@/components/projects/TeamTaskPanel';
 import { saveProjectRecord, useProjectRecords } from '@/components/projects/useProjectRecords';
 import { useUndoToast } from '@/components/shared/UndoToast';
 import { TaskCardActivity, TaskCardDetails, TaskCardMain } from '@/components/tasks/card/TaskCardSections';
@@ -155,7 +155,7 @@ export function useProjectTaskCard({
   const wsMapped = wsCanEdit(wsSummary, userId);
   const canExecute = !!rights?.execute;
   const canPlan = !!rights?.plan;
-  const showTeam = !!task && hasTeamContext(task, members.length);
+  const showTeam = useStickyTeamTab(task?.id, !!task && hasTeamContext(task, members.length, role));
   const effectiveTab: TaskDetailTab = tab === 'team' && !showTeam ? 'main' : tab;
   const activeTimer = task ? getTimerForTask(task.id) : undefined;
   const timerRunning = !!activeTimer;

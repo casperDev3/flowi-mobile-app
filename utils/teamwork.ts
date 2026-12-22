@@ -43,6 +43,38 @@ export function taskRights(task: TeamTask, role: TeamRole, userId: string, ctx?:
     take: member && !task.assigneeId, review: member && task.reviewerId === userId && task.reviewState === 'pending',
     submit: own, subscribe: true };
 }
+/**
+ * Соло-проєкт (contracts/task-contract.md): єдиний активний (не viewer)
+ * учасник — я. Кеш учасників має перевагу; поки він порожній — зведення
+ * проєкту з `GET /projects/` (`member_count` + моя роль). Нічого не відомо —
+ * НЕ соло: виконавця мовчки не ставимо. Задача, що піде у Worksection
+ * (`toWorksection`), — теж ні: там виконавця визначає зіставлення людей.
+ * Дзеркало веб lib/teamwork.ts і сервера `default_solo_assignee`.
+ */
+export interface SoloContext {
+  members?: readonly { user: { id: number | string }; role: string }[] | null;
+  memberCount?: number | null;
+  role?: string | null;
+  toWorksection?: boolean;
+}
+export function soloAssignee(ctx: SoloContext, userId: string | number | null | undefined): string | undefined {
+  const uid = userId == null ? '' : String(userId);
+  if (!uid || !ctx.role || ctx.role === 'viewer' || ctx.toWorksection) return undefined;
+  const members = ctx.members ?? [];
+  if (members.length) {
+    const active = members.filter(m => m.role !== 'viewer');
+    return active.length === 1 && String(active[0].user.id) === uid ? uid : undefined;
+  }
+  return ctx.memberCount === 1 ? uid : undefined;
+}
+/**
+ * Задачу можна «Взяти собі»: виконувана задача проєкту без виконавця, я не
+ * глядач. Тоді вкладка «Команда» потрібна й у соло-проєкті — інакше
+ * непризначену задачу нема як зробити своєю (і в особистому її не видно).
+ */
+export function offersTake(task: Pick<TeamTask, 'projectId' | 'assigneeId' | 'backlogKind' | 'archivedAt' | 'deleted'>, role: string | null | undefined): boolean {
+  return Boolean(task.projectId) && isExecutableTask(task) && !task.assigneeId && Boolean(role) && role !== 'viewer';
+}
 export function resultProblem(task: TeamTask): string | null {
   for (const required of task.resultRequirements ?? []) {
     if (required === 'summary' && !task.resultSummary?.trim()) return 'Опишіть результат роботи.';

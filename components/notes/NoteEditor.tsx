@@ -31,7 +31,8 @@ import { fontFamily, shadow } from '@/constants/theme';
 import { useI18n } from '@/store/i18n';
 import { saveSyncedChanges } from '@/store/synced-storage';
 import { useProjectIntegrations } from '@/hooks/use-project-integrations';
-import { localOnlyCreateFields, wsCreateHint } from '@/utils/wsTask';
+import { localOnlyCreateFields, localOnlyToggleState, wsCreateHint } from '@/utils/wsTask';
+import { soloAssigneeFor } from '@/store/project-team';
 import {
   formatTagsInput,
   isNoteArchived,
@@ -400,8 +401,12 @@ export const NoteEditor = forwardRef<NoteEditorHandle, NoteEditorProps>(function
     );
     if (!draftTask) return;
     try {
-      const owned = draftTask.projectId && userId ? { ...draftTask, createdBy: userId } : draftTask;
       const wsFields = localOnlyCreateFields(draftTask.projectId, wsIntegrations, userId, false);
+      // Соло-проєкт: задача з рядка одразу моя (інакше її нема в особистому списку).
+      const solo = await soloAssigneeFor(draftTask.projectId, userId, {
+        toWorksection: localOnlyToggleState(draftTask.projectId, wsIntegrations, userId).visible && !wsFields.localOnly,
+      });
+      const owned = draftTask.projectId && userId ? { ...draftTask, createdBy: userId, ...(solo ? { assigneeId: solo } : {}) } : draftTask;
       await saveSyncedChanges('tasks', [], [{ ...owned, ...wsFields }], { checked: true });
       const hint = wsCreateHint(draftTask.projectId, wsIntegrations, userId);
       Alert.alert(tr.notesTaskCreated, hint

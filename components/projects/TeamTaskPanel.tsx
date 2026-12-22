@@ -34,6 +34,7 @@ import { saveSyncedChanges } from '@/store/synced-storage';
 import type { Task } from '@/utils/taskUtils';
 import {
   dependencyWarnings,
+  offersTake,
   projectedRemaining,
   resultProblem,
   taskRights,
@@ -58,11 +59,27 @@ type StatusColumn = { id: string; projectId?: string; isDone: boolean; name?: st
 /** Порядок дій у рядку: деструктивна ліворуч, основна праворуч. */
 const TONE_RANK: Record<'danger' | 'secondary' | 'primary', number> = { danger: 0, secondary: 1, primary: 2 };
 
-export function hasTeamContext(task: Pick<Task, 'projectId' | 'reviewRequired' | 'blocked' | 'dependencyIds' | 'resultRequirements' | 'reviewState'>, memberCount: number): boolean {
+export function hasTeamContext(
+  task: Pick<Task, 'projectId' | 'assigneeId' | 'backlogKind' | 'reviewRequired' | 'blocked' | 'dependencyIds' | 'resultRequirements' | 'reviewState'>,
+  memberCount: number,
+  /** Моя роль у проєкті: непризначену задачу можна «Взяти собі» (offersTake) і в соло-проєкті. */
+  role?: string | null,
+): boolean {
   if (!task.projectId) return false;
   if (memberCount > 1) return true;
   return !!(task.reviewRequired || task.blocked || task.dependencyIds?.length || task.resultRequirements?.length
-    || (task.reviewState && task.reviewState !== 'none'));
+    || (task.reviewState && task.reviewState !== 'none') || offersTake(task, role));
+}
+
+/**
+ * Вкладка «Команда», раз показана для цієї задачі, лишається до закриття
+ * картки: після «Взяти собі» ознака (`offersTake`) зникає, і вкладка не має
+ * зникати з-під пальця. Дзеркало веб `useTaskHasTeam`.
+ */
+export function useStickyTeamTab(taskId: string | null | undefined, live: boolean): boolean {
+  const [stickyFor, setStickyFor] = useState<string | null>(null);
+  if (live && taskId && stickyFor !== taskId) setStickyFor(taskId);
+  return live || (!!taskId && stickyFor === taskId);
 }
 
 export interface TeamTaskPanelProps {

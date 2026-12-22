@@ -15,6 +15,7 @@
  */
 import { apiFetch, ApiError, OfflineError } from './api';
 import { loadData, saveData } from './storage';
+import { soloAssignee } from '@/utils/teamwork';
 import type { ProjectRole } from '@/constants/projectNav';
 
 // ─── Типи (контракт §4.2–4.3) ────────────────────────────────────────────────
@@ -148,6 +149,27 @@ async function getMembersCache(): Promise<Record<string, MemberOut[]>> {
 export async function setMembersCacheFor(projectId: string, members: MemberOut[]): Promise<void> {
   const cache = await getMembersCache();
   await saveData(MEMBERS_CACHE_KEY, { ...cache, [projectId]: members });
+}
+
+/**
+ * Я — виконавець за замовчуванням, якщо в проєкті я єдиний активний учасник
+ * (utils/teamwork.ts `soloAssignee`): кеш учасників, інакше зведення проєкту
+ * з `workspace_projects`. Для шляхів, що створюють/конвертують задачу проєкту
+ * без вибору виконавця (дзеркало веб `soloAssigneeFor`). `toWorksection` —
+ * задача піде у дзеркало Worksection (тоді виконавця не ставимо).
+ */
+export async function soloAssigneeFor(
+  projectId: string | null | undefined,
+  userId: string | number | null | undefined,
+  options: { toWorksection?: boolean } = {},
+): Promise<string | undefined> {
+  if (!projectId) return undefined;
+  const [members, summaries] = await Promise.all([
+    getCachedMembers(projectId),
+    loadData<{ id: string; role?: string; member_count?: number }[]>('workspace_projects', []),
+  ]);
+  const summary = Array.isArray(summaries) ? summaries.find(p => p?.id === projectId) : undefined;
+  return soloAssignee({ members, memberCount: summary?.member_count, role: summary?.role, toWorksection: options.toWorksection }, userId);
 }
 
 /** Кешовані учасники — для миттєвого рендера, поки мережевий список ще в польоті. */

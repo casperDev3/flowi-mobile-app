@@ -25,7 +25,8 @@ import { ProjectTaskSheet } from './ProjectTaskSheet';
 import { TeamInput } from './TeamTaskPanel';
 import { saveProjectRecord, useProjectRecords } from './useProjectRecords';
 import { useProjectIntegrations } from '@/hooks/use-project-integrations';
-import { localOnlyCreateFields, wsCreateHint } from '@/utils/wsTask';
+import { localOnlyCreateFields, localOnlyToggleState, wsCreateHint } from '@/utils/wsTask';
+import { soloAssigneeFor } from '@/store/project-team';
 import { fontFamily, radius, shadow, type } from '@/constants/theme';
 import { dsTokens } from '@/hooks/use-ds';
 import { FilterBar, FilterSearch, MeshBackground, Segmented, useFiltersV25 } from '@/components/ds';
@@ -181,8 +182,11 @@ export function ProjectDiscussions({ projectId, initialId }: { projectId: string
             icon="plus"
             tone="primary"
             onPress={() => void run(async () => {
+              const wsFields = localOnlyCreateFields(projectId, wsIntegrations, uid || null, false);
+              // Соло-проєкт: задача з теми одразу моя (інакше її нема в особистому списку).
+              const solo = await soloAssigneeFor(projectId, uid, { toWorksection: localOnlyToggleState(projectId, wsIntegrations, uid || null).visible && !wsFields.localOnly });
               const task: Task = { id: `topic-task-${Date.now()}`, projectId, title: room.title, description: room.body, status: 'active', subtasks: [], createdAt: new Date().toISOString(), createdBy: uid,
-                ...localOnlyCreateFields(projectId, wsIntegrations, uid || null, false) };
+                ...(solo ? { assigneeId: solo } : {}), ...wsFields };
               await saveProjectRecord('tasks', task);
               await saveProjectRecord('discussions', { ...room, taskIds: [...(room.taskIds ?? []), task.id] });
               const hint = wsCreateHint(projectId, wsIntegrations, uid || null);

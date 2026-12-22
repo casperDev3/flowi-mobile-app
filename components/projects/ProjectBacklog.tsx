@@ -38,13 +38,13 @@ import { useProjectRole } from '@/hooks/use-project-role';
 import { useProjectRouteId } from '@/hooks/use-project-route-id';
 import { useAuth } from '@/store/auth';
 import { useI18n } from '@/store/i18n';
-import { fetchProjectMembers } from '@/store/project-team';
+import { fetchProjectMembers, soloAssigneeFor } from '@/store/project-team';
 import { isProjectWork } from '@/utils/projectBacklog';
 import { isSprintArchived, type Sprint } from '@/utils/sprintUtils';
 import { mergeTaskStatusColumns, projectColumnIdFor, type TaskStatusColumn } from '@/utils/taskStatuses';
 import { completedAt, type Task } from '@/utils/taskUtils';
 import { isLead, taskRights, wsReadOnlyFor } from '@/utils/teamwork';
-import { wsRightsContext, wsRowDestructiveAction } from '@/utils/wsTask';
+import { localOnlyToggleState, wsRightsContext, wsRowDestructiveAction } from '@/utils/wsTask';
 import { confirmUnlinkWsTask, WsLocalOnlyToggle, useWsLocalOnlyFields } from '@/components/tasks/WsTaskBadge';
 import { appendHistory } from '@/utils/taskHistory';
 import { reopenColumnId, reopenSubtasks } from '@/utils/taskCompletion';
@@ -282,9 +282,18 @@ export function ProjectBacklog({ archive = false }: { archive?: boolean }) {
                 disabled={busy}
                 icon={t.backlogKind ? 'checklist' : 'play.fill'}
                 label={t.backlogKind ? tr.pbToTask : tr.pbStartWork}
-                onPress={() => void run(() => saveProjectRecord('tasks', t.backlogKind
-                  ? toTask(t)
-                  : { ...t, status: 'active', kanbanColumnId: projectColumnIdFor('status-in-progress', columns, id) }))}
+                onPress={() => void run(async () => {
+                  // Соло-проєкт: конвертована чи взята в роботу задача без
+                  // виконавця — моя, інакше її нема в особистому списку
+                  // (дзеркало веб project-tasks-view; сервер default_solo_assignee).
+                  const solo = t.assigneeId ? undefined : await soloAssigneeFor(id, userId, {
+                    toWorksection: localOnlyToggleState(id, wsSummaries, userId).visible && t.localOnly !== true,
+                  });
+                  const next = t.backlogKind
+                    ? toTask(t)
+                    : { ...t, status: 'active', kanbanColumnId: projectColumnIdFor('status-in-progress', columns, id) };
+                  await saveProjectRecord('tasks', solo ? { ...next, assigneeId: solo } : next);
+                })}
                 colors={c}
               />
             </ActionBar>

@@ -53,7 +53,7 @@ import { MeetingDetailBody, MeetingDetailHeader } from '@/components/meetings/Me
 import { openRecordMove, RECORD_MOVE_AFTER_CLOSE_MS } from '@/components/shared/RecordMoveSheet';
 import { MeetingProjectChip } from '@/components/meetings/MeetingProjectChip';
 import {isLead,taskRights} from '@/utils/teamwork';
-import { TeamTaskPanel, hasTeamContext } from '@/components/projects/TeamTaskPanel';
+import { TeamTaskPanel, hasTeamContext, useStickyTeamTab } from '@/components/projects/TeamTaskPanel';
 import { TaskDetailHeader, TaskDetailHeaderAction, type TaskDetailTab } from '@/components/tasks/TaskDetailHeader';
 import { TaskCardActivity, TaskCardDetails, TaskCardMain } from '@/components/tasks/card/TaskCardSections';
 import { OptionField, ReminderSheet, useOptionSheet, type SheetOption } from '@/components/tasks/card/fields';
@@ -1835,7 +1835,7 @@ export default function TasksScreen() {
   const canPlanSelectedTask = !selectedRights || selectedRights.plan;
   // Вкладка «Команда» — лише задача проєкту з учасниками (або вже з командними даними).
   const selectedMembers = useProjectMembers(selectedTask?.projectId);
-  const showTeamTab = !!selectedTask && hasTeamContext(selectedTask, selectedMembers.length);
+  const showTeamTab = useStickyTeamTab(selectedTask?.id, !!selectedTask && hasTeamContext(selectedTask, selectedMembers.length, selectedTaskRole));
   const effectiveDetailTab: TaskDetailTab = detailTab === 'team' && !showTeamTab ? 'main' : detailTab;
 
   // Спринт задачі проєкту: у «Команді», а для соло-проєкту зі спринтами — у «Деталях».

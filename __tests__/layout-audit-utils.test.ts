@@ -69,7 +69,7 @@ describe('одиниці здоровʼя (uk)', () => {
     expect(formatKcal(0, 'uk')).toBe('0 ккал');
     expect(formatWater(0, 'uk')).toBe('0 мл');
     expect(formatWater(1500, 'uk')).toBe('1,5 л');
-    expect(formatSteps(7800, 'uk')).toBe('7,8 тис.');
+    expect(formatSteps(7800, 'uk')).toBe('7,8т');
     expect(formatSteps(7800, 'en')).toBe('7.8k');
   });
 });

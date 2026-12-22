@@ -2916,7 +2916,9 @@ export default function TasksScreen() {
   // на ~80pt (аудит верстки 2026-12-22, холодний старт).
   const headerKpis = !initialized ? (
     <>
-      <KpiCounter value="—" label={tr.active} />
+      {/* delta=" " тримає місце під рядок «N прострочено»: без нього рядок
+          KPI ріс на 18pt, щойно дані приходили з простроченим. */}
+      <KpiCounter value="—" label={tr.active} delta=" " accessibilityLabel={`${tr.active}: —`} />
       <KpiCounter value="—" label={tr.done} />
       <KpiCounter value="—" label={tr.efficiency} />
     </>

@@ -17,6 +17,7 @@ import {ThemeProvider} from '@/store/theme-context';
  */
 import { Tabs, useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useIsFocused } from '@react-navigation/native';
 import React, { useEffect, useMemo } from 'react';
 import { AppState, type AppStateStatus, Platform, Text, View } from 'react-native';
 
@@ -92,6 +93,7 @@ function ProjectLayout() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const isDark = useColorScheme() === 'dark';
+  const focused = useIsFocused();
   const { tr } = useI18n();
   const { isWide, width } = useResponsive();
   const pathname = usePathname();
@@ -199,7 +201,10 @@ function ProjectLayout() {
           темою застосунку: темна тема + світлий проєкт давали білі годинник і
           батарею на майже білому тлі (1.23:1). Цей StatusBar — поверх стеку
           кореневого, поки простір проєкту змонтований. */}
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* Лише поки простір проєкту у фокусі: стек StatusBar віддає перевагу
+          останньому змонтованому, а layout лишається змонтованим під
+          /notifications тощо — там темні гліфи лягали б на темне тло. */}
+      {focused ? <StatusBar style={isDark ? 'light' : 'dark'} /> : null}
       <Tabs
         screenOptions={{
           headerShown: false,

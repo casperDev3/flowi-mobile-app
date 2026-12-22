@@ -24,7 +24,7 @@ import { TasksTodayPaneEditable } from '@/components/tasks/TasksTodayPaneEditabl
 import { AnimatedCheck } from '@/components/shared/AnimatedCheck';
 import { PressableScale } from '@/components/shared/PressableScale';
 // Верхній інсет рахує ScreenHeader усередині AppHeader (useTopInset у JS).
-import { AppHeader } from '@/components/shared/AppHeader';
+import { AppHeader, HEADER_BODY_TOP } from '@/components/shared/AppHeader';
 import { ZoneSkeleton } from '@/components/layout-zones/ZoneStates';
 import { SyncBadge } from '@/components/today/SyncBadge';
 import { QuickActions } from '@/components/today/QuickActions';
@@ -1006,6 +1006,8 @@ export default function TodayScreen() {
         <ScrollView
           contentContainerStyle={{
             paddingHorizontal: gutter,
+            // Телефон: той самий відступ над шапкою, що на інших вкладках.
+            paddingTop: isWide ? 0 : HEADER_BODY_TOP,
             paddingBottom: tabBarInset + 24,
             width: '100%',
             maxWidth: Layout.wideMaxWidth,

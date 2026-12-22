@@ -49,10 +49,10 @@ export function formatDecimal(value: number, lang: UiLang = current): string {
   return lang === 'en' ? text : text.replace('.', ',');
 }
 
-/** «7,8 тис.» / «7.8k» для кроків, інакше ціле число. */
+/** «7,8т» / «7.8k» для кроків (компактно — стоїть у KPI й чипах «+N»), інакше ціле. */
 export function formatSteps(steps: number, lang: UiLang = current): string {
   if (steps < 1000) return `${Math.round(steps)}`;
-  return lang === 'en' ? `${formatDecimal(steps / 1000, lang)}k` : `${formatDecimal(steps / 1000, lang)} тис.`;
+  return `${formatDecimal(steps / 1000, lang)}${lang === 'en' ? 'k' : 'т'}`;
 }
 
 /** «1,5 л» / «1.5 L», «500 мл» / «500 ml». */

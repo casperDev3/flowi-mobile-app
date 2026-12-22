@@ -155,7 +155,7 @@ export function useProjectTaskCard({
   const wsMapped = wsCanEdit(wsSummary, userId);
   const canExecute = !!rights?.execute;
   const canPlan = !!rights?.plan;
-  const showTeam = useStickyTeamTab(task?.id, !!task && hasTeamContext(task, members.length, role));
+  const showTeam = useStickyTeamTab(task?.projectId ? task.id : null, !!task && hasTeamContext(task, members.length, role));
   const effectiveTab: TaskDetailTab = tab === 'team' && !showTeam ? 'main' : tab;
   const activeTimer = task ? getTimerForTask(task.id) : undefined;
   const timerRunning = !!activeTimer;

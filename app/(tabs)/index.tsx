@@ -1835,7 +1835,7 @@ export default function TasksScreen() {
   const canPlanSelectedTask = !selectedRights || selectedRights.plan;
   // Вкладка «Команда» — лише задача проєкту з учасниками (або вже з командними даними).
   const selectedMembers = useProjectMembers(selectedTask?.projectId);
-  const showTeamTab = useStickyTeamTab(selectedTask?.id, !!selectedTask && hasTeamContext(selectedTask, selectedMembers.length, selectedTaskRole));
+  const showTeamTab = useStickyTeamTab(selectedTask?.projectId ? selectedTask.id : null, !!selectedTask && hasTeamContext(selectedTask, selectedMembers.length, selectedTaskRole));
   const effectiveDetailTab: TaskDetailTab = detailTab === 'team' && !showTeamTab ? 'main' : detailTab;
 
   // Спринт задачі проєкту: у «Команді», а для соло-проєкту зі спринтами — у «Деталях».
@@ -2927,7 +2927,11 @@ export default function TasksScreen() {
       <KpiCounter
         value={activeCount}
         label={tr.active}
-        delta={overdueMineCount > 0 ? `${overdueMineCount} ${tr.todayOverdue}` : undefined}
+        // Рядок «N прострочено» тримає місце й без прострочених (" "), як і
+        // заглушка до читання: інакше шапка після завантаження сідала на 18pt
+        // (немає прострочених) або стрибала, щойно лічильник ставав 0 ↔ N.
+        delta={overdueMineCount > 0 ? `${overdueMineCount} ${tr.todayOverdue}` : ' '}
+        accessibilityLabel={overdueMineCount > 0 ? undefined : `${activeCount}, ${tr.active}`}
         deltaTone="down"
       />
       <KpiCounter value={doneCount} label={tr.done} />

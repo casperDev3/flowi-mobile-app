@@ -2082,6 +2082,10 @@ export default function FinanceScreen() {
         accessibilityLabel={`${tr.noAccounts}. ${tr.newAccount}`}
       />
     )
+  ) : !initialized ? (
+    // До першого читання — місце під баланс із «—»: рядок KPI не вставляється
+    // стрибком, коли рахунки прочитано (аудит верстки 2026-12-22).
+    <KpiCounter value="—" label={tr.totalOnAccounts} />
   ) : undefined;
 
   /**

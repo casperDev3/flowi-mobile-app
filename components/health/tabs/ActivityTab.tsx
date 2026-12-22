@@ -16,7 +16,7 @@ import { HealthEntryModal, NewEntryPayload } from '@/components/health/HealthEnt
 import { HealthKitStatus, LoadErrorNotice } from '@/components/health/HealthNotices';
 import { MetricTrend } from '@/components/health/MetricTrend';
 import { MiniBarChart } from '@/components/health/MiniBarChart';
-import { HEALTH_TAB_GUTTER, useHealthTabGrid } from '@/components/health/HealthLayout';
+import { HEALTH_TAB_GUTTER, useHealthTabGrid, HEALTH_FAB_CLEARANCE } from '@/components/health/HealthLayout';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
 import type { HealthTabProps } from '@/components/health/tabs/types';
 import { MasonryColumns, type MasonryEntry } from '@/components/shared/MasonryColumns';
@@ -30,7 +30,7 @@ import { getHealthCardColors } from '@/components/health/palette';
 import { dsTokens } from '@/hooks/use-ds';
 import { stepsToKm } from '@/utils/healthUtils';
 import { fontFamily } from '@/constants/theme';
-import { formatSteps } from '@/utils/uiLang';
+import { formatDecimal, formatSteps } from '@/utils/uiLang';
 
 /** Тренування читаються лише заради дати й калорій — решта полів тут ні до чого. */
 interface WorkoutBrief { date: string; calories?: number }
@@ -85,14 +85,15 @@ export function ActivityTab({ h }: HealthTabProps) {
               <Text style={{ color: c.sub, fontSize: 11, marginTop: 2 }}>
                 {/* Справжня дистанція з телефона, коли є; інакше — оцінка з кроків (≈). */}
                 {today.distance != null
-                  ? `${today.distance.toFixed(1)} ${tr.hautoKm}`
-                  : `≈ ${stepsToKm(today.steps, heightCm).toFixed(1)} ${tr.hautoKm}`}{today.steps > 0 ? ` · ${Math.round(Math.min(today.steps / goals.steps, 1) * 100)}% від мети` : ''}
+                  ? `${formatDecimal(today.distance)} ${tr.hautoKm}`
+                  : `≈ ${formatDecimal(stepsToKm(today.steps, heightCm))} ${tr.hautoKm}`}{today.steps > 0 ? ` · ${Math.round(Math.min(today.steps / goals.steps, 1) * 100)}% від мети` : ''}
               </Text>
             </View>
-            <View style={{ width: 110 }}>
+            {/* 140 (не 110): сім підписів «Пн…Нд» по ~16pt злипались у «СбНд». */}
+            <View style={{ width: 140 }}>
               <MiniBarChart values={h.charts.steps} color={ACCENT_STEPS} goal={goals.steps} height={50} />
               <View style={{ flexDirection: 'row', marginTop: 4 }}>
-                {labels.map((l, i) => <Text key={i} style={{ flex: 1, textAlign: 'center', color: c.sub, fontSize: 11, fontFamily: fontFamily.medium, fontVariant: ['tabular-nums'] }}>{l}</Text>)}
+                {labels.map((l, i) => <Text key={i} numberOfLines={1} style={{ flex: 1, textAlign: 'center', color: c.sub, fontSize: 10, fontFamily: fontFamily.medium, fontVariant: ['tabular-nums'] }}>{l}</Text>)}
               </View>
             </View>
           </View>
@@ -129,11 +130,11 @@ export function ActivityTab({ h }: HealthTabProps) {
               число не розходилось із журналом записів мовчки. */}
           <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
             <Text style={{ color: c.text, fontSize: 44, lineHeight: 48, fontFamily: fontFamily.light, fontVariant: ['tabular-nums'], letterSpacing: -0.88 }}>{cal.burned}</Text>
-            <Text style={{ color: c.sub, fontSize: 12, marginLeft: 4 }}>кк {tr.burned.toLowerCase()}</Text>
+            <Text style={{ color: c.sub, fontSize: 12, marginLeft: 4 }}>{tr.unitKcal} {tr.burned.toLowerCase()}</Text>
           </View>
           {cal.burned > today.calOut && (
             <Text style={{ color: c.sub, fontSize: 11, marginTop: 4 }}>
-              {tr.workoutsLabel}: +{cal.burned - today.calOut} кк
+              {tr.workoutsLabel}: +{cal.burned - today.calOut} {tr.unitKcal}
             </Text>
           )}
           {/* ERR-14: перевіряємо ДОСТУП, а не наявність модуля у збірці. */}
@@ -162,7 +163,7 @@ export function ActivityTab({ h }: HealthTabProps) {
                   {week.count > 0 ? `${week.count} · ${tr.thisWeek}` : tr.workoutsSub}
                 </Text>
                 <Text style={{ color: c.sub, fontSize: 11, marginTop: 2 }}>
-                  {week.calories > 0 ? `${week.calories} кк ${tr.burned.toLowerCase()}` : tr.workoutsSub}
+                  {week.calories > 0 ? `${week.calories} ${tr.unitKcal} ${tr.burned.toLowerCase()}` : tr.workoutsSub}
                 </Text>
               </View>
               <IconSymbol name="chevron.right" size={14} color={c.sub} />
@@ -217,7 +218,6 @@ export function ActivityTab({ h }: HealthTabProps) {
 }
 
 /** HEALTH-FAB-OVERLAP: FAB (58) стоїть на tabBarInset + 20 — останній рядок мусить виїжджати над ним. */
-const HEALTH_FAB_CLEARANCE = 20 + 58 + 24;
 
 const s = StyleSheet.create({
   track:  { height: 8, borderRadius: 999, overflow: 'hidden' },

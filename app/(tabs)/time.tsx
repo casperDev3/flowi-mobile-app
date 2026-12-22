@@ -923,7 +923,15 @@ export default function TimeScreen() {
       <KpiCounter value={average > 0 ? fmtDur(average) : '—'} label={tr.timeAverageTask} />
       <KpiCounter value={typical > 0 ? fmtDur(typical) : '—'} label={tr.timeTypicalSession} />
     </>
-  ) : undefined;
+  ) : (
+    // До першого читання — ті самі місця з «—»: інакше рядок KPI вставлявся по
+    // приходу даних і зсував усе нижче (аудит верстки 2026-12-22).
+    <>
+      <KpiCounter value="—" label={tr.totalLabel} />
+      <KpiCounter value="—" label={tr.timeAverageTask} />
+      <KpiCounter value="—" label={tr.timeTypicalSession} />
+    </>
+  );
 
   const fab = (
     <PressableScale

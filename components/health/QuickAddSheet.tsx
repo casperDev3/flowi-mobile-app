@@ -25,7 +25,7 @@ interface Field { type: EntryType; labelKey: string; unit: string; color: string
 
 const FIELDS: Field[] = [
   { type: 'water',    labelKey: 'water',    unit: 'мл',  color: ACCENT,        icon: 'drop.fill' },
-  { type: 'calories', labelKey: 'calories', unit: 'кк',  color: ACCENT_CAL,    icon: 'flame.fill' },
+  { type: 'calories', labelKey: 'calories', unit: 'ккал', color: ACCENT_CAL,    icon: 'flame.fill' },
   { type: 'steps',    labelKey: 'steps',    unit: 'кр',  color: ACCENT_STEPS,  icon: 'figure.walk' },
   { type: 'weight',   labelKey: 'weight',   unit: 'кг',  color: ACCENT_WEIGHT, icon: 'scalemass.fill' },
   { type: 'pulse',    labelKey: 'pulse',    unit: 'уд',  color: ACCENT_PULSE,  icon: 'waveform.path.ecg' },
@@ -151,7 +151,7 @@ export function QuickAddSheet({ visible, onClose, onSubmit, isDark, tr, editEntr
                       placeholder="—" placeholderTextColor={k.text.muted}
                       style={{ width: 96, minHeight: 44, color: c.text, fontSize: 24, fontFamily: fontFamily.light, fontVariant: ['tabular-nums'], letterSpacing: -0.48, textAlign: 'right', paddingVertical: 8 }}
                     />
-                    <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.regular, width: 28, textAlign: 'right' }}>{unitLabel(f.unit)}</Text>
+                    <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.regular, minWidth: 28, textAlign: 'right' }}>{unitLabel(f.unit)}</Text>
                   </View>
                 ))}
               </ScrollView>

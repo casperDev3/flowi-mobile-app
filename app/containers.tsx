@@ -57,6 +57,8 @@ import {
 
 /** Відступ між плитками сітки — і по горизонталі, і між рядами. */
 const GRID_GAP = 12;
+/** Бічні поля сітки — ті самі 20, що в шапки й пошуку. */
+const GRID_GUTTER = 20;
 /** Ліва колонка дерева місць на широкому планшеті (§8.2). */
 const TREE_COLUMN_WIDTH = 260;
 /** Локальний (не синхронізований) лічильник відкриттів — ранжування пошуку (§7.1). */
@@ -123,11 +125,13 @@ export default function ContainersScreen() {
   const listClass = sizeClassFor(listWidth);
   const columns = listClass === 'expanded' ? 4 : listClass === 'medium' ? 3 : 2;
   const cardWidth = useMemo(() => {
-    // Телефон: формула дослівно та сама, що була, — нуль регресії.
-    if (!isWide) return (width - 48) / 2;
+    // Телефон: поля 20 (як у шапки, пошуку й вкладок) + проміжок сітки.
+    // Було (width − 48)/2 при полях 16 — сітка стояла з x=16 під шапкою з
+    // x=20, і ліве поле не дорівнювало правому (аудит верстки 2026-12-22).
+    if (!isWide) return (width - GRID_GUTTER * 2 - GRID_GAP) / 2;
     // Стеля — «широка» (Layout.wideMaxWidth): сітка коробок — це плитки, а не
     // текст; зі стелею 720 на великому iPad лишалась смуга порожнечі праворуч.
-    const available = Math.min(listWidth, WIDE_CONTENT_MAX_WIDTH) - 32;
+    const available = Math.min(listWidth, WIDE_CONTENT_MAX_WIDTH) - GRID_GUTTER * 2;
     return (available - GRID_GAP * (columns - 1)) / columns;
   }, [width, listWidth, isWide, columns]);
   /** Сітка плиток — у широкій колонці; пошук і дерево лишаються колонкою для читання. */
@@ -313,7 +317,7 @@ export default function ContainersScreen() {
       data={matches}
       numColumns={columns}
       keyExtractor={m => m.container.id}
-      contentContainerStyle={[gridWidth, { paddingHorizontal: 16, paddingBottom: 100 }]}
+      contentContainerStyle={[gridWidth, { paddingHorizontal: GRID_GUTTER, paddingBottom: 100 }]}
       columnWrapperStyle={{ gap: GRID_GAP, marginBottom: GRID_GAP }}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.sub} />}
@@ -338,7 +342,7 @@ export default function ContainersScreen() {
     <FlatList
       data={matches}
       keyExtractor={m => m.container.id}
-      contentContainerStyle={[contentWidth, { paddingHorizontal: 16, paddingBottom: 100 }]}
+      contentContainerStyle={[contentWidth, { paddingHorizontal: GRID_GUTTER, paddingBottom: 100 }]}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
@@ -379,7 +383,7 @@ export default function ContainersScreen() {
   let body: React.ReactNode;
   if (data.status === 'loading') {
     // Стан зони «завантаження»: скелет у формі плиток/рядків, не порожньо.
-    body = <ZoneSkeleton variant="list" rows={5} style={[contentWidth, { paddingHorizontal: 16 }]} />;
+    body = <ZoneSkeleton variant="list" rows={5} style={[contentWidth, { paddingHorizontal: GRID_GUTTER }]} />;
   } else if (data.status === 'failed') {
     // ERR-01: «не прочиталось» ≠ «порожньо»; запис вимкнено, доки не прочитаємо.
     body = (

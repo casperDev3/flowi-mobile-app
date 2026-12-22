@@ -106,6 +106,14 @@ export function healthTabColumns(sizeClass: SizeClass): number {
   return sizeClass === 'compact' ? 1 : 2;
 }
 
+/**
+ * Низ прокрутки КОЖНОЇ вкладки здоровʼя: FAB «+» (bottom tabBarInset + 20,
+ * 58pt) + повітря. Раніше лише Харчування й Активність мали цей запас, а
+ * Огляд/Тіло/Сон/Профілактика — +32, і «+» накривав останні стати й
+ * перемикачі графіків (аудит верстки 2026-12-22).
+ */
+export const HEALTH_FAB_CLEARANCE = 20 + 58 + 24;
+
 /** contentContainerStyle вкладки: поля як у Фінансах, на планшеті — стеля ширини. */
 export function healthTabContentStyle(isWide: boolean): ViewStyle {
   return isWide

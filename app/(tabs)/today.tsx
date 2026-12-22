@@ -877,10 +877,13 @@ export default function TodayScreen() {
       key: 'day-activity',
       node: (
         <Section index={6} animate={animateIntro} motion={motion}>
-          {/* Рядок-обгортка: корінь колонки має flex:1, і в прокрутці без
-              висоти він стискався б до нуля; у рядку flex:1 — це ширина. */}
-          <View style={{ flexDirection: 'row' }}>
+          {/* Лише картка «Активність дня» (activityOnly): зустрічі дня тут
+              уже показує власна секція, а заголовок «Сьогодні», друга картка
+              зустрічей і планшетна підказка «Деталі… зʼявляться тут» були
+              дублем посеред сторінки (аудит верстки 2026-12-22). */}
+          <View>
             <TasksTodayPaneEditable
+              activityOnly
               today={today}
               locale={locale}
               meetings={todayMeetings}

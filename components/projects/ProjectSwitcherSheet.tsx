@@ -208,7 +208,7 @@ export function ProjectSwitcherTrigger({
       style={st.trigger}
       hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
       <View style={[st.dot, { backgroundColor: color }]} />
-      <Text numberOfLines={1} style={{ color: textColor, fontSize: 13, fontFamily: fontFamily.semibold, maxWidth: 180 }}>{name}</Text>
+      <Text numberOfLines={1} style={{ color: textColor, fontSize: 13, fontFamily: fontFamily.semibold, maxWidth: 180, flexShrink: 1 }}>{name}</Text>
       <IconSymbol name="chevron.down" size={10} color={textColor} />
     </TouchableOpacity>
   );
@@ -223,5 +223,5 @@ const st = StyleSheet.create({
   sectionLabel: { fontSize: 12, fontFamily: fontFamily.semibold, marginTop: 12, marginBottom: 4, paddingHorizontal: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 12, borderRadius: radius.pill },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  trigger: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 36, marginBottom: 2 },
+  trigger: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', minHeight: 36, marginBottom: 2, flexShrink: 1, minWidth: 0 },
 });

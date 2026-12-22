@@ -39,18 +39,29 @@ export function unitLabel(unit: string, lang: UiLang = current): string {
   return lang === 'en' ? (UNIT_EN[unit] ?? unit) : unit;
 }
 
-/** «7.8т» / «7.8k» для кроків, інакше ціле число. */
+/**
+ * Дріб з одним знаком мовою інтерфейсу: «7,8» (uk — кома) / «7.8» (en);
+ * ціле — без «,0». Українські підписи одиниць — через пробіл («78,4 кг»).
+ */
+export function formatDecimal(value: number, lang: UiLang = current): string {
+  const rounded = Math.round(value * 10) / 10;
+  const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  return lang === 'en' ? text : text.replace('.', ',');
+}
+
+/** «7,8 тис.» / «7.8k» для кроків, інакше ціле число. */
 export function formatSteps(steps: number, lang: UiLang = current): string {
-  return steps >= 1000 ? `${(steps / 1000).toFixed(1)}${lang === 'en' ? 'k' : 'т'}` : `${Math.round(steps)}`;
+  if (steps < 1000) return `${Math.round(steps)}`;
+  return lang === 'en' ? `${formatDecimal(steps / 1000, lang)}k` : `${formatDecimal(steps / 1000, lang)} тис.`;
 }
 
-/** «1.0л» / «1.0 L», «500мл» / «500 ml». */
+/** «1,5 л» / «1.5 L», «500 мл» / «500 ml». */
 export function formatWater(ml: number, lang: UiLang = current): string {
-  if (lang === 'en') return ml >= 1000 ? `${(ml / 1000).toFixed(1)} L` : `${Math.round(ml)} ml`;
-  return ml >= 1000 ? `${(ml / 1000).toFixed(1)}л` : `${Math.round(ml)}мл`;
+  if (lang === 'en') return ml >= 1000 ? `${formatDecimal(ml / 1000, lang)} L` : `${Math.round(ml)} ml`;
+  return ml >= 1000 ? `${formatDecimal(ml / 1000, lang)} л` : `${Math.round(ml)} мл`;
 }
 
-/** «1540кк» / «1540 kcal». */
+/** «1540 ккал» / «1540 kcal». */
 export function formatKcal(kcal: number, lang: UiLang = current): string {
-  return lang === 'en' ? `${Math.round(kcal)} kcal` : `${Math.round(kcal)}кк`;
+  return lang === 'en' ? `${Math.round(kcal)} kcal` : `${Math.round(kcal)} ккал`;
 }

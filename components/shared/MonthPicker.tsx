@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
+import { NavigationContext } from '@react-navigation/native';
 import {
   Modal,
   TouchableOpacity,
@@ -51,6 +52,15 @@ export function MonthPicker({
 
   const [open, setOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(month.getFullYear());
+  // Екран пішов з фокусу (перехід, deep link) — аркуш закривається, як у
+  // SheetModal: інакше нативний Modal лишався поверх ЧУЖОГО маршруту
+  // (аудит верстки 2026-12-22: місяць «Завдань» над «Проєктами»).
+  // Без навігатора (юніт-тести, модалки поза стеком) — нічого не робимо.
+  const navigation = useContext(NavigationContext);
+  useEffect(() => {
+    if (!navigation || !open) return;
+    return navigation.addListener('blur', () => setOpen(false));
+  }, [navigation, open]);
 
   const genitive = monthsGenitive ?? months;
   const todayLabel = `${now.getDate()} ${genitive[now.getMonth()]} ${now.getFullYear()}`;

@@ -116,6 +116,19 @@ describe('TasksTodayPane', () => {
     expect(onOpenMeeting).toHaveBeenCalledWith(m);
   });
 
+  it('activityOnly: лише картка активності — без заголовка, зустрічей і підказки', async () => {
+    const m = meeting('m1', '15:00', 60, 'Планування');
+    const { texts } = await mount({ activityOnly: true, meetings: [{ meeting: m, phase: 'upcoming' }] });
+    expect(texts).toContain(tr.todayPaneActivity);
+    // «Зустрічі сьогодні» лишається лише підписом легенди графіка — картки
+    // зустрічей (з кнопкою «Відкрити календар») немає.
+    expect(texts.filter((t: string) => t === tr.todayPaneMeetings)).toHaveLength(1);
+    expect(texts).not.toContain(tr.todayPaneOpenCalendar);
+    expect(texts).not.toContain(tr.detailEmptyHint);
+    expect(tree.root.findAllByProps({ testID: 'tasks-today-pane' })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: 'day-activity-timeline' }).length).toBeGreaterThan(0);
+  });
+
   it('shows the empty hints when there are no meetings and nothing tracked', async () => {
     const { texts } = await mount();
     expect(texts).toContain(tr.todayPaneNoMeetings);

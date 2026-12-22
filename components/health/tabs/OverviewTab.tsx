@@ -16,7 +16,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { HealthCard } from '@/components/health/HealthBits';
-import { HEALTH_TAB_GUTTER, useHealthTabGrid } from '@/components/health/HealthLayout';
+import { HEALTH_TAB_GUTTER, useHealthTabGrid, HEALTH_FAB_CLEARANCE } from '@/components/health/HealthLayout';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
 import { LoadErrorNotice } from '@/components/health/HealthNotices';
 import { ChartTypeToggle, PeriodSelector, TrendChart } from '@/components/health/PeriodChart';
@@ -40,7 +40,7 @@ import { dsTokens, glassTokens, useDS } from '@/hooks/use-ds';
 import { EntryType, HealthEntry, getWeeklyInsights } from '@/utils/healthUtils';
 import { fontFamily } from '@/constants/theme';
 import { useGlassStyles } from '@/components/finance/finPalette';
-import { formatKcal, formatSteps, formatWater, unitLabel } from '@/utils/uiLang';
+import { formatDecimal, formatKcal, formatSteps, formatWater, unitLabel } from '@/utils/uiLang';
 
 /** Omni: icon-chip шапки картки тренду — за метрикою. */
 const METRIC_ICON: Partial<Record<EntryType, IconSymbolName>> = {
@@ -54,7 +54,7 @@ function fmtMetric(m: Metric, v: number): string {
   if (m.unit === 'sleep') return fmtSleep(Math.round(v));
   if (m.type === 'steps') return formatSteps(v);
   if (m.type === 'water') return formatWater(v);
-  if (m.type === 'weight') return `${v.toFixed(1)} ${unitLabel('кг')}`;
+  if (m.type === 'weight') return `${formatDecimal(v)} ${unitLabel('кг')}`;
   return `${Math.round(v)}${m.unit ? ' ' + unitLabel(m.unit) : ''}`;
 }
 
@@ -91,7 +91,7 @@ export function OverviewTab({ h }: HealthTabProps) {
   const insightLabel: Record<string, string> = { steps: tr.steps, sleep: tr.sleep, water: tr.water, calories: tr.calories };
 
   const metrics: Metric[] = useMemo(() => [
-    { type: 'calories', label: tr.calories, color: ACCENT_CAL,    agg: 'sum', unit: 'кк', goal: goals.calories },
+    { type: 'calories', label: tr.calories, color: ACCENT_CAL,    agg: 'sum', unit: 'ккал', goal: goals.calories },
     { type: 'steps',    label: tr.steps,    color: ACCENT_STEPS,  agg: 'sum', unit: '',   goal: goals.steps },
     { type: 'water',    label: tr.water,    color: ACCENT,        agg: 'sum', unit: 'мл', goal: goals.water },
     { type: 'sleep',    label: tr.sleep,    color: ACCENT_SLEEP,  agg: 'avg', unit: 'sleep' },
@@ -115,10 +115,10 @@ export function OverviewTab({ h }: HealthTabProps) {
           value={today.sleep ? fmtSleep(today.sleep) : '—'} />
       </View>
       <View style={{ flexDirection: 'row', marginTop: 14, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.border }}>
-        <VitalMini label={tr.weight} value={latestWeight ? `${latestWeight} ${unitLabel('кг')}` : '—'} color={ACCENT_WEIGHT} sub={c.sub} />
-        <VitalMini label={tr.bmi} value={bmi ? bmi.toFixed(1) : '—'} color={bmi ? bmiColor(bmi) : c.sub} sub={c.sub} />
+        <VitalMini label={tr.weight} value={latestWeight ? `${formatDecimal(latestWeight)} ${unitLabel('кг')}` : '—'} color={ACCENT_WEIGHT} sub={c.sub} />
+        <VitalMini label={tr.bmi} value={bmi ? formatDecimal(bmi) : '—'} color={bmi ? bmiColor(bmi) : c.sub} sub={c.sub} />
         <VitalMini label={tr.pulse} value={today.pulse ? `${today.pulse}` : '—'} color={ACCENT_PULSE} sub={c.sub} />
-        <VitalMini label={tr.protein} value={`${Math.round(today.protein)}${unitLabel('г')}`} color={ACCENT} sub={c.sub} />
+        <VitalMini label={tr.protein} value={`${Math.round(today.protein)} ${unitLabel('г')}`} color={ACCENT} sub={c.sub} />
       </View>
     </HealthCard>
   );
@@ -159,7 +159,7 @@ export function OverviewTab({ h }: HealthTabProps) {
 
   return (
     <ScrollView
-      contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + 32 }]}
+      contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + HEALTH_FAB_CLEARANCE }]}
       showsVerticalScrollIndicator={false}
       // Телефон (11.2026): заголовок розділу гортається з вмістом вкладки.
       onScroll={onHeaderScroll}

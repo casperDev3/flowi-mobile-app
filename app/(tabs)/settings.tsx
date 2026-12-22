@@ -52,7 +52,7 @@ import { settingsColumnCount, settingsSectionLayout, type SettingsSectionId } fr
 import { fontFamily, type GlassAccent } from '@/constants/theme';
 import { BentoCard, BentoCardHeader, KpiCounter, MeshBackground } from '@/components/ds';
 // Верхній інсет рахує ScreenHeader усередині AppHeader (useTopInset у JS).
-import { AppHeader } from '@/components/shared/AppHeader';
+import { AppHeader, HEADER_BODY_TOP } from '@/components/shared/AppHeader';
 import { useHeaderScroll } from '@/hooks/use-header-scroll';
 import { useUnreadNotificationsCount } from '@/components/notifications/use-notification-center';
 import { glassOf, glassRimFor } from '@/components/shared/dsTheme';
@@ -686,7 +686,7 @@ export default function SettingsScreen() {
         <ScrollView
           // Ландшафт: дві колонки секцій у 720pt — це ~330pt на рядок, і
           // підписи обрізались. На expanded колонці даємо 960.
-          contentContainerStyle={[contentWidth, isExpanded && st.wideColumn, { paddingHorizontal: 20, paddingTop: 4, paddingBottom: tabBarInset + 16 }]}
+          contentContainerStyle={[contentWidth, isExpanded && st.wideColumn, { paddingHorizontal: 20, paddingTop: isWide ? 4 : HEADER_BODY_TOP, paddingBottom: tabBarInset + 16 }]}
           showsVerticalScrollIndicator={false}
           onScroll={headerScroll.onScroll}
           scrollEventThrottle={16}>

@@ -155,7 +155,7 @@ import { guardWsTasks, isWsDeleteBlocked, isWsMirrorTask, splitWsDeletable, with
 import { useWsLocalOnlyFields } from '@/components/tasks/WsTaskBadge';
 import { HeaderButton } from '@/components/shared/ScreenHeader';
 // Верхній інсет рахує ScreenHeader усередині AppHeader (useTopInset у JS).
-import { AppHeader } from '@/components/shared/AppHeader';
+import { AppHeader, HEADER_BODY_TOP } from '@/components/shared/AppHeader';
 import { useHeaderScroll } from '@/hooks/use-header-scroll';
 import type { TitleMenuConfig } from '@/components/shared/TitleMenu';
 import type { PickerCreateOption } from '@/components/shared/PickerField';
@@ -2391,9 +2391,11 @@ export default function TasksScreen() {
                     великому Dynamic Type не вміщаються (NAT-06). */}
                 <SectionTabs
                   tabs={[
-                    { key: 'today' as const, label: tr.today, icon: 'sun.max', count: scopeCounts.today },
-                    { key: 'week' as const, label: tr.tasksScopeWeek, icon: 'calendar', count: scopeCounts.week },
-                    { key: 'all' as const, label: tr.allTasks, icon: 'list.bullet', count: scopeCounts.all },
+                    // До першого читання — «–», не 0: нуль збрехав би, що
+                    // завдань немає, а бейдж лишається на місці (без стрибка ширини).
+                    { key: 'today' as const, label: tr.today, icon: 'sun.max', count: initialized ? scopeCounts.today : '–' },
+                    { key: 'week' as const, label: tr.tasksScopeWeek, icon: 'calendar', count: initialized ? scopeCounts.week : '–' },
+                    { key: 'all' as const, label: tr.allTasks, icon: 'list.bullet', count: initialized ? scopeCounts.all : '–' },
                   ]}
                   value={scope}
                   onChange={key => { haptic.light(); selectScope(key); }}
@@ -2432,8 +2434,12 @@ export default function TasksScreen() {
                 </HeaderButton>
               </View>
 
-            {/* Search bar (Omni: під вкладками розділу) */}
-            <View style={[s.searchBar, { marginTop: 10 }, { backgroundColor: c.card, ...glassRim(t, 'card') }]}>
+            {/* Search bar (Omni: під вкладками розділу). «Без дедлайну» (лише
+                «Всі») — у тому ж рядку праворуч: окремим рядком він вставлявся
+                над «Групами задач» і зсував увесь вміст на 46pt при кожному
+                перемиканні Сьогодні/Тиждень ↔ Всі (аудит верстки 2026-12-22). */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 }}>
+            <View style={[s.searchBar, { flex: 1, minWidth: 120 }, { backgroundColor: c.card, ...glassRim(t, 'card') }]}>
               <IconSymbol name="magnifyingglass" size={16} color={c.sub} />
               <TextInput
                 placeholder={tr.searchPlaceholder}
@@ -2453,25 +2459,24 @@ export default function TasksScreen() {
                 </TouchableOpacity>
               )}
             </View>
-
-            {/* «Без дедлайну» — лише в режимі «Всі»: особиста дошка
-                типово показує завдання З дедлайном, а беклог без дати
-                відкривається свідомо, цією кнопкою. */}
-            {scope === 'all' && !isWide && (
-              <View style={{ flexDirection: 'row', marginTop: 10 }}>
+              {/* «Без дедлайну» — лише в режимі «Всі»: особиста дошка
+                  типово показує завдання З дедлайном, а беклог без дати
+                  відкривається свідомо, цією кнопкою. */}
+              {scope === 'all' && !isWide && (
                   <TouchableOpacity
                     onPress={() => { haptic.light(); setNoDeadline(v => !v); }}
                     accessibilityRole="switch"
                     accessibilityState={{ checked: noDeadline }}
                     accessibilityLabel={`${tr.withoutDeadline}, ${scopeCounts.noDeadline}`}
                     accessibilityHint={tr.tasksNoDeadlineA11y}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, minHeight: 36, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: noDeadline ? c.primary : c.card }}>
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, maxWidth: '55%', minHeight: 44, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: noDeadline ? c.primary : c.card }}>
                     <IconSymbol name="calendar" size={14} color={noDeadline ? c.onPrimary : c.sub} />
                     <Text numberOfLines={1} style={{ color: noDeadline ? c.onPrimary : c.sub, fontSize: 13, fontFamily: fontFamily.semibold, flexShrink: 1 }}>{tr.withoutDeadline}</Text>
                     <Text style={{ color: noDeadline ? c.onPrimary : c.sub, fontSize: 11, fontFamily: fontFamily.medium, fontVariant: ['tabular-nums'] }}>{scopeCounts.noDeadline}</Text>
                   </TouchableOpacity>
-                  </View>
                 )}
+            </View>
+
 
             {/* Active filter chips.
                 keyboardShouldPersistTaps: ряд стоїть просто під полем пошуку,
@@ -2655,7 +2660,9 @@ export default function TasksScreen() {
             <View style={{ marginTop: hasActiveFilters ? 12 : 16, marginBottom: 16, gap: 8 }}>
               {/* 11.2026: картку «Підзавдання на сьогодні» прибрано — лічильник
                   «виконано/усього» стоїть праворуч у рядку місяця (шапка). */}
-              {dueTodayTasks.length === 0 && (
+              {/* Лише на «Сьогодні» і лише після першого читання: до нього
+                  це був хибний порожній стан, а на Тижні/Всіх — не про те. */}
+              {initialized && scope === 'today' && !todayEmpty && dueTodayTasks.length === 0 && (
                 <View style={[s.subtaskStatRow, { backgroundColor: t.surface.card, justifyContent: 'center' }]}>
                   <IconSymbol name="checkmark.seal" size={14} color={c.sub} />
                   <Text style={{ color: c.sub, fontSize: 12, fontFamily: fontFamily.medium, marginLeft: 6 }}>{tr.noTasksToday}</Text>
@@ -2703,20 +2710,19 @@ export default function TasksScreen() {
                       const dur = formatDurationShort(mtg.durationMinutes, lang);
                       return (
                         <TouchableOpacity key={mtg.id} onPress={() => openMeetingView(mtg)} activeOpacity={0.75}>
-                          <View style={{ borderRadius: Atlas.radius.large, paddingVertical: 8, paddingRight: 10, flexDirection: 'row', alignItems: 'center', gap: 8, overflow: 'hidden', opacity: isPast ? 0.5 : 1, backgroundColor: t.surface.subtle }}>
-                            {/* Accent bar */}
-                            <View style={{ width: 2.5, alignSelf: 'stretch', backgroundColor: mtg.color, borderRadius: 2, marginLeft: 0, minHeight: 36 }} />
+                          <View style={{ borderRadius: Atlas.radius.large, paddingVertical: 8, paddingLeft: 8, paddingRight: 10, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 8, overflow: 'hidden', opacity: isPast ? 0.5 : 1, backgroundColor: t.surface.subtle }}>
+                            {/* Колір зустрічі — крапкою біля назви, без бічної смуги (правило власника). */}
                             {/* Time + day */}
                             <View style={{ alignItems: 'center', minWidth: 44 }}>
                               <Text style={{ color: c.text, fontSize: 13, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] }}>{mtg.time || '--:--'}</Text>
                               <Text style={{ color: c.sub, fontSize: 10, fontFamily: fontFamily.medium, marginTop: 1 }}>{dFmt}</Text>
                             </View>
                             {/* Divider */}
-                            <View style={{ width: 1, alignSelf: 'stretch', backgroundColor: mtg.color + '30', marginVertical: 4 }} />
+                            <View style={{ width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: c.border, marginVertical: 4 }} />
                             {/* Info */}
                             <View style={{ flex: 1, gap: 2 }}>
                               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                                {isNow && <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: mtg.color }} />}
+                                <View style={{ width: isNow ? 8 : 6, height: isNow ? 8 : 6, borderRadius: 4, backgroundColor: mtg.color }} />
                                 <Text style={{ color: c.text, fontSize: 12, fontFamily: fontFamily.semibold, flex: 1 }} numberOfLines={1}>{mtg.title}</Text>
                                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={tr.copyText} onPress={event => { event.stopPropagation(); void copyMeeting(mtg, locale.startsWith('en')); }} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><IconSymbol name="doc.on.doc" size={16} color={c.sub} /></TouchableOpacity>
                               </View>
@@ -2776,7 +2782,7 @@ export default function TasksScreen() {
                 порожній стан радив би «додати завдання» або «скинути фільтри»,
                 тоді як насправді робота є: вона просто не на сьогодні. Тому
                 тут єдина осмислена дія — показати весь список. */}
-            {todayEmpty && (
+            {initialized && todayEmpty && (
               <View style={{ alignItems: 'center', paddingVertical: 56 }}>
                 <IconSymbol name="checkmark.seal" size={40} color={c.sub} />
                 <Text style={{ color: c.sub, fontSize: 15, marginTop: 14, fontFamily: fontFamily.semibold }}>{tr.noTasksToday}</Text>
@@ -2797,7 +2803,7 @@ export default function TasksScreen() {
               <Text style={{ color: c.sub, fontSize: 14, textAlign: 'center', paddingVertical: 24 }}>{tr.taskGroups.allInGroups}</Text>
             ) : null}
 
-            {!todayEmpty && filtered.length === 0 && (
+            {initialized && !todayEmpty && filtered.length === 0 && (
               <View style={{ alignItems: 'center', paddingVertical: 56 }}>
                 <IconSymbol name="checklist" size={40} color={c.sub} />
                 <Text style={{ color: c.sub, fontSize: 15, marginTop: 14, fontFamily: fontFamily.semibold }}>
@@ -2905,8 +2911,16 @@ export default function TasksScreen() {
   // Ті самі три числа, що раніше стояли рядком-статистикою над списком
   // (дедлайн сьогодні, лише МОЄ). Зустрічі дня тут не дублюються — їх показує
   // картка «Зустрічі» нижче (телефон/портрет) або колонка «Сьогодні» (expanded).
-  // До першого читання — нічого: нуль до завантаження збрехав би.
-  const headerKpis = initialized ? (
+  // До першого читання — «—» на тих самих місцях: нуль збрехав би, а без
+  // рядка KPI шапка вставляла його по приходу даних і весь список падав
+  // на ~80pt (аудит верстки 2026-12-22, холодний старт).
+  const headerKpis = !initialized ? (
+    <>
+      <KpiCounter value="—" label={tr.active} />
+      <KpiCounter value="—" label={tr.done} />
+      <KpiCounter value="—" label={tr.efficiency} />
+    </>
+  ) : (
     <>
       <KpiCounter
         value={activeCount}
@@ -2917,7 +2931,7 @@ export default function TasksScreen() {
       <KpiCounter value={doneCount} label={tr.done} />
       <KpiCounter value={`${efficiency}%`} label={tr.efficiency} />
     </>
-  ) : undefined;
+  );
 
   // Плаваюча «+» — у правому нижньому куті головної зони (Layout System
   // v2.4: і на телефоні, і на планшеті). Поки показаний тост «Скасувати» чи
@@ -3018,7 +3032,7 @@ export default function TasksScreen() {
           // Місце під плаваючу «+» (52 + відступ 20) із запасом — бейдж
           // пріоритету стоїть у правому нижньому куті картки, рівно під FAB,
           // і без запасу останній P# ховався за «+».
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: isWide ? 12 : 0, paddingBottom: tabBarInset + FAB_LIST_CLEARANCE }}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: isWide ? 12 : HEADER_BODY_TOP, paddingBottom: tabBarInset + FAB_LIST_CLEARANCE }}
           showsVerticalScrollIndicator={false}
           // Заголовки груп не липкі — так було й до віртуалізації.
           stickySectionHeadersEnabled={false}

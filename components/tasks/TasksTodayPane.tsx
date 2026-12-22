@@ -55,6 +55,13 @@ export interface TasksTodayPaneProps {
   tr: Translations;
   /** Лише для тестів: зафіксований «зараз». */
   now?: Date;
+  /**
+   * Лише картка «Активність дня» — без заголовка «Сьогодні»/дати, картки
+   * зустрічей і підказки про деталі. Так її вбудовує телефонна вкладка
+   * «Сьогодні»: там уже є власні зустрічі дня, а заголовок і плейсхолдер
+   * планшетної колонки були дублем посеред сторінки (аудит 2026-12-22).
+   */
+  activityOnly?: boolean;
 }
 
 /** «Зараз» з кроком у хвилину — частіше графіку оновлюватись нема сенсу. */
@@ -72,7 +79,7 @@ function useMinuteClock(fixed?: Date): Date {
 
 export function TasksTodayPane({
   today, locale, meetings, activitySources, onOpenMeeting, onOpenCalendar, onPressActivity, onClearRange,
-  colors: c, tr, now: fixedNow,
+  colors: c, tr, now: fixedNow, activityOnly = false,
 }: TasksTodayPaneProps) {
   const t = dsTokensForText(c.text);
   const units = { hour: tr.unitHour, hourLong: tr.unitHourLong, minute: tr.unitMinute };
@@ -90,6 +97,33 @@ export function TasksTodayPane({
   const timelineMeetings = useMemo(() => meetings.map(r => r.meeting), [meetings]);
   const isToday = isSameDay(now, today);
   const nowMin = isToday ? now.getHours() * 60 + now.getMinutes() : null;
+
+  const activityCard = (
+    <PaneCard
+      t={t}
+      title={tr.todayPaneActivity}
+      icon="chart.bar.fill"
+      accent="lavender"
+      right={tracked > 0
+        ? <CountPill value={`${tr.todayPaneTracked} ${formatDuration(Math.round(tracked) * 60, units)}`} />
+        : undefined}>
+      <DayActivityTimeline
+        meetings={timelineMeetings}
+        activity={activity}
+        nowMin={nowMin}
+        onOpenMeeting={onOpenMeeting}
+        onPressActivity={onPressActivity}
+        onClearRange={onClearRange}
+        colors={c}
+        tr={tr}
+      />
+      {activity.length === 0 && (
+        <Text style={[st.trackHint, { color: c.sub }]}>{tr.todayPaneNoTracked}</Text>
+      )}
+    </PaneCard>
+  );
+
+  if (activityOnly) return <View testID="tasks-today-activity">{activityCard}</View>;
 
   return (
     <View style={st.root} testID="tasks-today-pane">
@@ -118,29 +152,7 @@ export function TasksTodayPane({
           <CalendarCta label={tr.todayPaneOpenCalendar} onPress={onOpenCalendar} />
         </PaneCard>
 
-        {/* ── Графік активності дня ── */}
-        <PaneCard
-          t={t}
-          title={tr.todayPaneActivity}
-          icon="chart.bar.fill"
-          accent="lavender"
-          right={tracked > 0
-            ? <CountPill value={`${tr.todayPaneTracked} ${formatDuration(Math.round(tracked) * 60, units)}`} />
-            : undefined}>
-          <DayActivityTimeline
-            meetings={timelineMeetings}
-            activity={activity}
-            nowMin={nowMin}
-            onOpenMeeting={onOpenMeeting}
-            onPressActivity={onPressActivity}
-            onClearRange={onClearRange}
-            colors={c}
-            tr={tr}
-          />
-          {activity.length === 0 && (
-            <Text style={[st.trackHint, { color: c.sub }]}>{tr.todayPaneNoTracked}</Text>
-          )}
-        </PaneCard>
+        {activityCard}
 
         <Text style={[st.hint, { color: c.sub }]}>{tr.detailEmptyHint}</Text>
       </ScrollView>

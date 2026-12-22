@@ -168,3 +168,35 @@ export function timelineHourRange(
   }
   return { startHour: Math.max(0, startHour), endHour: Math.min(24, endHour) };
 }
+
+/**
+ * Доріжки для блоків, що перекриваються в часі (кілька таймерів одночасно).
+ * Раніше всі блоки малювались на всю ширину доріжки поверх одне одного, і
+ * підписи накладались у нечитабельну кашу (аудит верстки 2026-12-22).
+ * Жадібне розфарбування інтервалів: кластер перекриття ділить ширину на
+ * `cols` колонок, блок займає колонку `col`. Блоки, що лише торкаються
+ * (кінець одного = початок іншого), не перекриваються.
+ */
+export function layoutActivityLanes<T extends Pick<DayActivityBlock, 'id' | 'startMin' | 'endMin'>>(
+  blocks: readonly T[],
+): Map<string, { col: number; cols: number }> {
+  const out = new Map<string, { col: number; cols: number }>();
+  const sorted = [...blocks].sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+  let cluster: { id: string; col: number }[] = [];
+  let clusterEnd = -Infinity;
+  let colEnds: number[] = [];
+  const flush = () => {
+    const cols = Math.max(1, colEnds.length);
+    for (const row of cluster) out.set(row.id, { col: row.col, cols });
+    cluster = []; colEnds = [];
+  };
+  for (const b of sorted) {
+    if (b.startMin >= clusterEnd) { flush(); clusterEnd = -Infinity; }
+    let col = colEnds.findIndex(end => end <= b.startMin);
+    if (col === -1) { col = colEnds.length; colEnds.push(b.endMin); } else colEnds[col] = b.endMin;
+    cluster.push({ id: b.id, col });
+    clusterEnd = Math.max(clusterEnd, b.endMin);
+  }
+  flush();
+  return out;
+}

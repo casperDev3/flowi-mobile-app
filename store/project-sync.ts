@@ -32,6 +32,7 @@ import { isOnlineMode, subscribeOnlineMode } from './app-mode';
 import { useAuth } from './auth';
 import { loadData, saveData, saveDataChecked } from './storage';
 import { withStorageLock } from './storage-lock';
+import { mergeRejectedDrafts, type RejectedDraftRow } from '@/utils/teamRejected';
 import { appendConflicts, type SyncConflict } from './sync-conflicts';
 import {
   applyRevisionUpdates,
@@ -796,9 +797,13 @@ async function exchangeProject(
       }
     }
     if(rejections.length){
-      const previous=await loadData<any[]>('team_rejected_drafts',[]);
       const drafts=rejections.map(rejection=>({projectId,rejection,mutation:mutations.find(m=>m.mutation_id===rejection.mutation_id)}));
-      await saveDataChecked('team_rejected_drafts',[...previous,...drafts]);
+      // Один рядок на запис + стеля (utils/teamRejected): раніше кожен синк
+      // дописував ті самі відхилення, і «Огляд» показував їх десятками.
+      await withStorageLock('team_rejected_drafts', async () => {
+        const previous=await loadData<RejectedDraftRow[]>('team_rejected_drafts',[]);
+        await saveDataChecked('team_rejected_drafts',mergeRejectedDrafts(previous,drafts));
+      });
     }
     await removeMutationsFromOutbox(finishedIds);
     if (rejections.length) hadForbiddenRejection = true;
@@ -936,6 +941,11 @@ async function purgeRejectedProjectDrafts(projectId: string, budgetOnly = false)
     await saveDataChecked('team_rejected_drafts', rows.filter(row =>
       row.projectId !== projectId || (budgetOnly && !budget.has(row.mutation?.collection ?? ''))));
   });
+}
+
+/** «Сховати» відхилені зміни проєкту на «Огляді» (TeamOfflineStatus). */
+export async function dismissRejectedProjectDrafts(projectId: string): Promise<void> {
+  await purgeRejectedProjectDrafts(projectId);
 }
 
 /** Стирає лише бюджетні колекції проєкту — даунгрейд з owner (§3.4), доступ до решти лишається. */

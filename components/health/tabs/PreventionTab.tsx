@@ -15,7 +15,7 @@ import React, { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { HubTile } from '@/components/health/HubTile';
-import { HEALTH_TAB_GUTTER, useHealthTabGrid } from '@/components/health/HealthLayout';
+import { HEALTH_TAB_GUTTER, useHealthTabGrid, HEALTH_FAB_CLEARANCE } from '@/components/health/HealthLayout';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
 import type { HealthTabProps } from '@/components/health/tabs/types';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -99,7 +99,7 @@ export function PreventionTab({ h }: HealthTabProps) {
 
   return (
     <ScrollView
-      contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + 32 }]}
+      contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + HEALTH_FAB_CLEARANCE }]}
       showsVerticalScrollIndicator={false}
       // Телефон (11.2026): заголовок розділу гортається з вмістом вкладки.
       onScroll={onHeaderScroll}

@@ -48,16 +48,18 @@ export const ContainerTile = React.memo(function ContainerTile({
       style={{ borderRadius: radius.cardCompact, ...shadow[c.isDark ? 'dark' : 'light'].card }}>
       {/* Omni (DS v2.2): суцільна bento-плитка (surface.card + м'яка тінь), не скло.
           Товщина рамки НЕ змінюється від вибору (прозора 2px у спокої): інакше вміст плитки сіпався б. */}
-      <View style={{ width, borderRadius: radius.cardCompact, overflow: 'hidden', backgroundColor: c.t.surface.card,
+      {/* flex:1 + верх flexGrow:1 — плитки одного ряду однакової висоти, а
+          футер «N речей» стоїть на одній лінії (рядок сітки тягне плитки). */}
+      <View style={{ width, flex: 1, borderRadius: radius.cardCompact, overflow: 'hidden', backgroundColor: c.t.surface.card,
         borderWidth: 2, borderColor: selected ? color : 'transparent' }}>
         {hasCover ? (
-          <View>
+          <View style={{ flexGrow: 1 }}>
             <MediaImage asset={cover} style={{ width: '100%', height: 96 }} pendingLabel={tr.ctrPhotoPending} placeholderColor={color + '20'} />
             <View style={{ height: 3, backgroundColor: color }} />
             <View style={{ paddingTop: 10, paddingHorizontal: 16, paddingBottom: 8 }}>{title}</View>
           </View>
         ) : (
-          <View style={{ paddingTop: 16, paddingHorizontal: 16, paddingBottom: 12 }}>
+          <View style={{ flexGrow: 1, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 12 }}>
             <View style={{ width: 40, height: 40, borderRadius: radius.pill, backgroundColor: color + '24', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
               <IconSymbol name="shippingbox.fill" size={20} color={color} />
             </View>

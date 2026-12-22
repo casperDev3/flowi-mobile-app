@@ -12,7 +12,7 @@ import { CalStat, HealthAddButton, HealthCard } from '@/components/health/Health
 import { HealthEntryModal, NewEntryPayload } from '@/components/health/HealthEntryModal';
 import { LoadErrorNotice, ReminderBlockedNotice } from '@/components/health/HealthNotices';
 import { MetricTrend } from '@/components/health/MetricTrend';
-import { HEALTH_TAB_GUTTER, useHealthTabGrid } from '@/components/health/HealthLayout';
+import { HEALTH_TAB_GUTTER, useHealthTabGrid, HEALTH_FAB_CLEARANCE } from '@/components/health/HealthLayout';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
 import type { HealthTabProps } from '@/components/health/tabs/types';
 import { MasonryColumns, type MasonryEntry } from '@/components/shared/MasonryColumns';
@@ -239,7 +239,6 @@ export function NutritionTab({ h }: HealthTabProps) {
 }
 
 /** HEALTH-FAB-OVERLAP: FAB (58) стоїть на tabBarInset + 20 — останній рядок мусить виїжджати над ним. */
-const HEALTH_FAB_CLEARANCE = 20 + 58 + 24;
 
 const s = StyleSheet.create({
   track:  { height: 8, borderRadius: 999, overflow: 'hidden' },

@@ -17,7 +17,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { layoutDayMeetings } from '@/components/calendar/calendarModel';
 import type { Translations } from '@/store/translations';
-import { pickActivityBlock, timelineHourRange, type DayActivityBlock } from '@/utils/dayActivity';
+import { layoutActivityLanes, pickActivityBlock, timelineHourRange, type DayActivityBlock } from '@/utils/dayActivity';
 import type { Meeting } from '@/utils/meetings';
 import { fontFamily, radius, theme } from '@/constants/theme';
 
@@ -56,6 +56,8 @@ export function DayActivityTimeline({
   meetings, activity, nowMin, onOpenMeeting, onPressActivity, onClearRange, colors: c, tr, hourHeight = 36,
 }: DayActivityTimelineProps) {
   const positioned = useMemo(() => layoutDayMeetings(meetings), [meetings]);
+  // Сесії, що йдуть одночасно, — поруч у колонках, а не одна поверх одної.
+  const lanes = useMemo(() => layoutActivityLanes(activity), [activity]);
   const { startHour, endHour } = useMemo(
     () => timelineHourRange([...positioned, ...activity], nowMin),
     [positioned, activity, nowMin],
@@ -119,6 +121,11 @@ export function DayActivityTimeline({
           {activity.map(b => {
             const top = y(b.startMin);
             const h = Math.max(3, y(b.endMin) - top);
+            const lane = lanes.get(b.id) ?? { col: 0, cols: 1 };
+            const laneX = { left: `${(lane.col / lane.cols) * 100}%` as const, width: `${100 / lane.cols}%` as const };
+            // Підпис — лише коли колонка не вужча за половину доріжки (~60pt):
+            // у третині-чверті від назви лишались би 2–3 літери.
+            const showLabel = h >= 14 && lane.cols <= 2;
             const time = `${hh(b.startMin)}–${hh(b.endMin)} ${b.label}`;
             const fill = (
               <View
@@ -127,7 +134,7 @@ export function DayActivityTimeline({
                   height: h,
                   backgroundColor: TRACK_COLOR + (b.running ? '66' : '40'),
                 }]}>
-                {h >= 14 && <Text numberOfLines={1} style={{ color: c.text, fontSize: 9, fontFamily: fontFamily.semibold }}>{b.label}</Text>}
+                {showLabel && <Text numberOfLines={1} style={{ color: c.text, fontSize: 9, fontFamily: fontFamily.semibold }}>{b.label}</Text>}
               </View>
             );
             if (!onPressActivity) {
@@ -137,7 +144,7 @@ export function DayActivityTimeline({
                   testID="day-activity-block"
                   accessible
                   accessibilityLabel={`${tr.todayPaneTracked}: ${time}`}
-                  style={[st.block, { top, height: h, left: 0, right: 0, paddingHorizontal: 0, paddingVertical: 0 }]}>
+                  style={[st.block, laneX, { top, height: h, paddingHorizontal: 1, paddingVertical: 0 }]}>
                   {fill}
                 </View>
               );
@@ -158,14 +165,17 @@ export function DayActivityTimeline({
                   if (ly >= pad && ly <= pad + h) { onPressActivity(b); return; }
                   const gridY = top - pad + ly;
                   const minute = startHour * 60 + (gridY / hourHeight) * 60;
-                  onPressActivity(pickActivityBlock(activity, minute, (TOUCH_MIN / 2 / hourHeight) * 60) ?? b);
+                  // Перевибір — лише серед блоків тієї ж колонки: сусідня колонка
+                  // (паралельна сесія) під пальцем не лежить.
+                  const sameLane = activity.filter(o => { const l = lanes.get(o.id); return !l || (l.col === lane.col && l.cols === lane.cols); });
+                  onPressActivity(pickActivityBlock(sameLane, minute, (TOUCH_MIN / 2 / hourHeight) * 60) ?? b);
                 }}
                 activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityLabel={`${tr.todayPaneTracked}: ${time}, ${b.running ? tr.dayActBlockRunning : tr.dayActBlockEditable}`}
-                style={[st.block, {
-                  top: top - (touch - h) / 2, height: touch, left: 0, right: 0,
-                  paddingHorizontal: 0, paddingVertical: 0, justifyContent: 'center',
+                style={[st.block, laneX, {
+                  top: top - (touch - h) / 2, height: touch,
+                  paddingHorizontal: 1, paddingVertical: 0, justifyContent: 'center',
                 }]}>
                 {fill}
               </TouchableOpacity>

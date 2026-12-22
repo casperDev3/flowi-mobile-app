@@ -55,7 +55,7 @@ import { useFinanceLayoutStrings } from '@/components/finance/layoutStrings';
 import { RecurringIncomesSection } from '@/components/finance/RecurringIncomesSection';
 import { HeaderButton } from '@/components/shared/ScreenHeader';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
-import { AppHeader } from '@/components/shared/AppHeader';
+import { AppHeader, HEADER_BODY_TOP } from '@/components/shared/AppHeader';
 import { PickerField, type PickerOption } from '@/components/shared/PickerField';
 import { SheetModal } from '@/components/shared/SheetModal';
 import { useUndoToast } from '@/components/shared/UndoToast';
@@ -980,7 +980,7 @@ export function SubscriptionsPanel({ embedded }: { embedded?: { bottomInset: num
           <ScrollView
             contentContainerStyle={[contentWidth, {
               paddingHorizontal: 20,
-              paddingTop: embedded ? 12 : 0,
+              paddingTop: embedded ? (isWide ? 12 : HEADER_BODY_TOP) : 0,
               paddingBottom: embedded ? embedded.bottomInset + 24 : 100,
             }]}
             showsVerticalScrollIndicator={false}

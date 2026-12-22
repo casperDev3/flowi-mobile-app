@@ -128,7 +128,7 @@ export function RingCell({ pct, color, label, value }: RingCellProps) {
       </View>
 
       {/* Value */}
-      <Text style={{ color: t.text.primary, fontSize: 13, fontFamily: fontFamily.medium, fontVariant: ['tabular-nums'], marginTop: 6 }}>{value}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ color: t.text.primary, fontSize: 13, fontFamily: fontFamily.medium, fontVariant: ['tabular-nums'], marginTop: 6 }}>{value}</Text>
       {/* Label */}
       <Text style={{ color: t.text.secondary, fontSize: 11, fontFamily: fontFamily.regular, marginTop: 2 }}>{label}</Text>
     </Animated.View>

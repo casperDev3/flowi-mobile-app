@@ -180,6 +180,62 @@ export function ProjectScreenShell({
   }, [crumbs, project, pathname, title, router]);
 
   // Головна зона: шапка розділу (PageHeader/KPI/вкладки) + вміст екрана.
+  // Телефон: дії (синк, ⋯, дзвіник, аватар) — у ВЕРХНЬОМУ рядку разом із
+  // «← Проєкти · свічер», як смуга кнопок AppHeader. У рядку заголовка вони
+  // центрувались між рядком свічера і H1 і налазили на обидва (аудит 2026-12-22).
+  const actionCluster = (
+    <View style={st.actions}>
+      {/* worksection-2way §M2: бейдж «WS» + ярлик на інтеграцію проєкту. */}
+      {project ? <WsProjectBadge projectId={project.id} /> : null}
+      {actions}
+      <IconAction icon="bell" label={tr.notifications} color={c.text} onPress={() => router.push?.('/notifications' as never)} colors={c} />
+      {/* Omni: аватар → меню акаунта (Керування акаунтом · Сповіщення ·
+          Налаштування · тема Системна/Світла/Темна). Перемикач теми, що
+          стояв тут окремою кнопкою, живе в цьому ж меню. */}
+      <Pressable
+        onPress={() => setAccount(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`${tr.accountManage}: ${displayName}`}
+        hitSlop={HEADER_BUTTON_HIT_SLOP}
+        style={({ pressed }) => [st.avatarBtn, { opacity: pressed ? 0.7 : 1 }]}>
+        {user ? (
+          <Avatar person={{ id: user.id, name: displayName }} size={36} ringColor="transparent" />
+        ) : (
+          <View style={[st.guest, { backgroundColor: c.dim }]}>
+            <IconSymbol name="person.fill" size={18} color={c.sub} />
+          </View>
+        )}
+        {isWide ? (
+          <>
+            <Text numberOfLines={1} style={[st.accountName, { color: c.text }]}>{displayName}</Text>
+            <IconSymbol name="chevron.down" size={12} color={c.sub} />
+          </>
+        ) : null}
+      </Pressable>
+    </View>
+  );
+  const phoneEyebrow = project && !isWide ? (
+    <View style={st.eyebrow}>
+      {hideSpaceExit ? null : (
+        <TouchableOpacity
+          accessibilityRole="link"
+          accessibilityLabel={tr.projectBackToProjectsA11y}
+          onPress={() => backToProjects(router)}
+          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+          style={st.exit}>
+          <IconSymbol name="chevron.left" size={16} color={c.sub} />
+        </TouchableOpacity>
+      )}
+      <ProjectSwitcherTrigger
+        name={project.name}
+        color={project.color}
+        textColor={c.sub}
+        onPress={() => setSwitcherOpen(true)}
+        accessibilityLabel={tr.projectSwitchProjectA11y.replace('{name}', project.name)}
+      />
+    </View>
+  ) : null;
+
   // З `zone` панель деталей стоїть поруч на всю висоту (iPad) або виїжджає
   // нижнім аркушем (телефон) — Layout System v2.4.
   const mainZone = (
@@ -187,63 +243,16 @@ export function ProjectScreenShell({
       <ScreenHeader
         title={title}
         color={c.accent}
-        actions={
-          // Дії розділу + сповіщення + тема — один рядок зі сталим проміжком;
-          // іконки — спільні IconAction 44×44; праворуч — аватар (Omni).
-          <View style={st.actions}>
-            {/* worksection-2way §M2: бейдж «WS» + ярлик на інтеграцію проєкту. */}
-            {project ? <WsProjectBadge projectId={project.id} /> : null}
-            {actions}
-            <IconAction icon="bell" label={tr.notifications} color={c.text} onPress={() => router.push?.('/notifications' as never)} colors={c} />
-            {/* Omni: аватар → меню акаунта (Керування акаунтом · Сповіщення ·
-                Налаштування · тема Системна/Світла/Темна). Перемикач теми, що
-                стояв тут окремою кнопкою, живе в цьому ж меню. */}
-            <Pressable
-              onPress={() => setAccount(true)}
-              accessibilityRole="button"
-              accessibilityLabel={`${tr.accountManage}: ${displayName}`}
-              hitSlop={HEADER_BUTTON_HIT_SLOP}
-              style={({ pressed }) => [st.avatarBtn, { opacity: pressed ? 0.7 : 1 }]}>
-              {user ? (
-                <Avatar person={{ id: user.id, name: displayName }} size={36} ringColor="transparent" />
-              ) : (
-                <View style={[st.guest, { backgroundColor: c.dim }]}>
-                  <IconSymbol name="person.fill" size={18} color={c.sub} />
-                </View>
-              )}
-              {isWide ? (
-                <>
-                  <Text numberOfLines={1} style={[st.accountName, { color: c.text }]}>{displayName}</Text>
-                  <IconSymbol name="chevron.down" size={12} color={c.sub} />
-                </>
-              ) : null}
-            </Pressable>
+        toolbar={phoneEyebrow ? (
+          <View style={st.phoneBar}>
+            <View style={{ flexShrink: 1, minWidth: 0 }}>{phoneEyebrow}</View>
+            {actionCluster}
           </View>
-        }
+        ) : undefined}
+        actions={phoneEyebrow ? undefined : actionCluster}
         back={back}
         crumbs={derivedCrumbs}
-        crumbColor={c.sub}
-        eyebrow={project && !isWide ? (
-          <View style={st.eyebrow}>
-            {hideSpaceExit ? null : (
-              <TouchableOpacity
-                accessibilityRole="link"
-                accessibilityLabel={tr.projectBackToProjectsA11y}
-                onPress={() => backToProjects(router)}
-                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
-                style={st.exit}>
-                <IconSymbol name="chevron.left" size={16} color={c.sub} />
-              </TouchableOpacity>
-            )}
-            <ProjectSwitcherTrigger
-              name={project.name}
-              color={project.color}
-              textColor={c.sub}
-              onPress={() => setSwitcherOpen(true)}
-              accessibilityLabel={tr.projectSwitchProjectA11y.replace('{name}', project.name)}
-            />
-          </View>
-        ) : undefined}>
+        crumbColor={c.sub}>
         {(subtitle || kpis || tabs || headerChildren) ? (
           <View style={{ gap: 12 }}>
             {subtitle ? <Text numberOfLines={2} style={[st.subtitle, { color: c.sub }]}>{subtitle}</Text> : null}
@@ -284,8 +293,9 @@ export function ProjectScreenShell({
 }
 
 const st = StyleSheet.create({
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
+  phoneBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: -8 },
+  eyebrow: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, minWidth: 0 },
   // Ціль 40 + hitSlop 4 = 48 — шеврон стоїть не впритул до краю шапки (A11Y-08).
   avatarBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginLeft: 4, maxWidth: 200 },
   guest:   { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

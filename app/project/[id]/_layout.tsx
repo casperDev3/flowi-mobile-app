@@ -16,6 +16,7 @@ import {ThemeProvider} from '@/store/theme-context';
  * місці, просто не показаний у таб-барі й недосяжний з нього.
  */
 import { Tabs, useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useMemo } from 'react';
 import { AppState, type AppStateStatus, Platform, Text, View } from 'react-native';
 
@@ -194,6 +195,11 @@ function ProjectLayout() {
 
   return (
     <View style={{ flex: 1 }}>
+      {/* Тема проєкту своя (ThemeProvider вище), а кореневий StatusBar іде за
+          темою застосунку: темна тема + світлий проєкт давали білі годинник і
+          батарею на майже білому тлі (1.23:1). Цей StatusBar — поверх стеку
+          кореневого, поки простір проєкту змонтований. */}
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Tabs
         screenOptions={{
           headerShown: false,

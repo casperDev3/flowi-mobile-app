@@ -21,7 +21,7 @@ import { HealthEntryModal, NewEntryPayload } from '@/components/health/HealthEnt
 import { LoadErrorNotice } from '@/components/health/HealthNotices';
 import { MetricTrend } from '@/components/health/MetricTrend';
 import { MiniBarChart } from '@/components/health/MiniBarChart';
-import { HEALTH_TAB_GUTTER, useHealthTabGrid } from '@/components/health/HealthLayout';
+import { HEALTH_TAB_GUTTER, useHealthTabGrid, HEALTH_FAB_CLEARANCE } from '@/components/health/HealthLayout';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
 import type { HealthTabProps } from '@/components/health/tabs/types';
 import { MasonryColumns, type MasonryEntry } from '@/components/shared/MasonryColumns';
@@ -181,7 +181,7 @@ export function SleepTab({ h }: HealthTabProps) {
   return (
     <>
       <ScrollView
-        contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + 32 }]}
+        contentContainerStyle={[grid.contentStyle, { paddingBottom: tabBarInset + HEALTH_FAB_CLEARANCE }]}
         showsVerticalScrollIndicator={false}
         // Телефон (11.2026): заголовок розділу гортається з вмістом вкладки.
         onScroll={onHeaderScroll}

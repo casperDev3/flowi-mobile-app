@@ -19,7 +19,8 @@ export type SectionTab<K extends string = string> = {
   key: K;
   label: string;
   icon?: IconSymbolName;
-  count?: number;
+  /** Число; рядок — заглушка до завантаження («–»), щоб бейдж не з'являвся стрибком. */
+  count?: number | string;
   testID?: string;
 };
 
@@ -37,6 +38,11 @@ export function SectionTabs<K extends string = string>({
   tabs, value, onChange, accessibilityLabel, bleed = 0, style,
 }: SectionTabsProps<K>) {
   const { t } = useDS();
+  // Пастка Yoga: track.flexGrow 0 явніший за скорочення `flex` від виклику, і
+  // `style={{ flex: 1 }}` давав flexBasis 0 + flexGrow 0 → ширина 0. Якщо
+  // виклик просить flex без flexGrow — переносимо його у flexGrow.
+  const flat = StyleSheet.flatten(style);
+  const growFix = flat && typeof flat.flex === 'number' && flat.flexGrow == null ? { flexGrow: flat.flex } : null;
   return (
     <ScrollView
       horizontal
@@ -44,7 +50,7 @@ export function SectionTabs<K extends string = string>({
       keyboardShouldPersistTaps="handled"
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
-      style={[st.track, { borderBottomColor: t.border.hairline }, bleed ? { marginHorizontal: -bleed } : null, style]}
+      style={[st.track, { borderBottomColor: t.border.hairline }, bleed ? { marginHorizontal: -bleed } : null, style, growFix]}
       contentContainerStyle={[st.row, bleed ? { paddingHorizontal: bleed } : null]}>
       {tabs.map(tab => {
         const active = tab.key === value;

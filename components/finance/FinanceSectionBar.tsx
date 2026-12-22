@@ -124,7 +124,7 @@ function FinanceTabBarLegacy({ tabs, active, onChange, c, tr, stretch = true }: 
       ]}>
       {on ? <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, borderRadius: 0, backgroundColor: t.action.primary }} /> : null}
       {icon && !stretch ? <IconSymbol name={icon} size={14} color={on ? t.text.primary : t.text.secondary} style={{ marginRight: 6 }} /> : null}
-      <Text numberOfLines={1} style={{ color: on ? t.text.primary : t.text.secondary, fontSize: 13, fontFamily: fontFamily.semibold }}>{label}</Text>
+      <Text numberOfLines={1} style={{ color: on ? t.text.primary : t.text.secondary, fontSize: 13, fontFamily: fontFamily.semibold, flexShrink: 1 }}>{label}</Text>
       {extra}
     </TouchableOpacity>
   );
@@ -142,7 +142,7 @@ function FinanceTabBarLegacy({ tabs, active, onChange, c, tr, stretch = true }: 
           moreActive,
           () => setMoreOpen(true),
           moreActive ? TAB_ICON[active] : 'ellipsis',
-          <IconSymbol name="chevron.down" size={10} color={moreActive ? t.text.onAction : t.text.secondary} style={{ marginLeft: 4 }} />,
+          <IconSymbol name="chevron.down" size={10} color={moreActive ? t.text.primary : t.text.secondary} style={{ marginLeft: 4 }} />,
           tr.finMoreSections,
         ) : null}
       </View>
@@ -615,7 +615,9 @@ const st = StyleSheet.create({
   // Вкладки розділу Fluent 2: прозорі, активна — пряма риска 2 px знизу.
   segBar: { flexDirection: 'row', paddingTop: 4, marginTop: 10, gap: 4, borderBottomWidth: StyleSheet.hairlineWidth },
   seg: { flexDirection: 'row', minHeight: 40, paddingHorizontal: 14, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center' },
-  segStretch: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 8 },
+  // Телефон: рівні частки (basis 0), а не «за вмістом» — інакше вибір з «Ще»
+  // («Ще» → «Підписки») міняв ширину й x КОЖНОЇ вкладки, і смуга їздила вбік.
+  segStretch: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, paddingHorizontal: 4 },
   periodBox: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.pill, paddingHorizontal: 4 },
   arrow: { width: 32, minHeight: 36, alignItems: 'center', justifyContent: 'center' },
   chip: { minHeight: 36, paddingHorizontal: 14, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },

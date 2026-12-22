@@ -141,7 +141,10 @@ export function TaskDetailHeader({
               accessibilityLabel={title}
               accessibilityHint={tr.cardRenameHint}
               style={{ flex: 1 }}>
-              <Text numberOfLines={3} accessibilityRole="header" style={[st.title, { color: c.text }]}>{title}</Text>
+              {/* flex:0 — у колонці кнопки st.title (flex:1 = basis 0) давав
+                  тексту нульову базову висоту, і назва різалась до одного
+                  рядка («Верстка голов…») замість переносу до трьох. */}
+              <Text numberOfLines={3} accessibilityRole="header" style={[st.title, { flex: 0, color: c.text }]}>{title}</Text>
             </TouchableOpacity>
           ) : (
             <Text numberOfLines={3} accessibilityRole="header" style={[st.title, { color: c.text }]}>{title}</Text>

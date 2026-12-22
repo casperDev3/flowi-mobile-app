@@ -18,7 +18,7 @@
  * Планшет: один ряд — заголовок ліворуч, лічильники й дія праворуч; якщо
  * ряд не вміщається, лічильники переносяться під заголовок (flexWrap).
  */
-import React from 'react';
+import React, { createContext, useCallback, useContext, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { fontFamily, type } from '@/constants/theme';
@@ -46,10 +46,20 @@ export type KpiCounterProps = {
 
 /** Стеля Dynamic Type для KPI: 44pt × 1.3 ще вміщується в стрічку телефона. */
 const KPI_MAX_FONT_SCALE = 1.3;
+/** Нижня межа спільного зменшення чисел стрічки телефона (див. PageHeader). */
+const KPI_MIN_FIT_SCALE = 0.6;
+/**
+ * Спільний масштаб чисел стрічки KPI на телефоні. Стрічка, ширша за екран,
+ * різала третій лічильник посеред гліфа («Звичайна сесія» на «Часі», «1 200
+ * US» на «Фінансах») — тепер усі числа зменшуються ОДНАКОВО, доки стрічка не
+ * вміститься (числа лишаються цілими, рішення власника 11.2026).
+ */
+const KpiScaleContext = createContext(1);
 
 export function KpiCounter({ value, label, delta, deltaTone = 'neutral', valueColor, onPress, accessibilityLabel, testID }: KpiCounterProps) {
   const { t, g } = useDS();
   const { isCompact } = useResponsive();
+  const fit = useContext(KpiScaleContext);
   const deltaColor = deltaTone === 'up' ? g.accent.success.ink : deltaTone === 'down' ? g.accent.coral.ink : t.text.secondary;
   const a11y = accessibilityLabel ?? [String(value), label, delta].filter(Boolean).join(', ');
   const body = (
@@ -57,7 +67,12 @@ export function KpiCounter({ value, label, delta, deltaTone = 'neutral', valueCo
       <Text
         numberOfLines={1}
         maxFontSizeMultiplier={KPI_MAX_FONT_SCALE}
-        style={[st.kpiValue, isCompact ? st.kpiValueCompact : null, { color: valueColor ?? t.text.primary }]}>
+        style={[
+          st.kpiValue,
+          isCompact ? st.kpiValueCompact : null,
+          isCompact && fit < 1 ? { fontSize: 40 * fit, lineHeight: 44 * fit, letterSpacing: -1 * fit } : null,
+          { color: valueColor ?? t.text.primary },
+        ]}>
         {value}
       </Text>
       <Text numberOfLines={2} maxFontSizeMultiplier={KPI_MAX_FONT_SCALE} style={[st.kpiLabel, { color: t.text.secondary }]}>{label}</Text>
@@ -99,6 +114,25 @@ export type PageHeaderProps = {
 export function PageHeader({ title, subtitle, kpis, action, bleed = 0, style }: PageHeaderProps) {
   const { t } = useDS();
   const { isCompact } = useResponsive();
+  // Телефон: підгонка стрічки KPI під ширину (KpiScaleContext). Масштаб
+  // ітерується за виміряною шириною вмісту: s' = s · box / content, доки
+  // різниця не стане < 2pt (зазвичай 2–4 проходи; лише на зміні вмісту).
+  const scrollRef = useRef<ScrollView>(null);
+  const boxW = useRef(0);
+  const [fit, setFit] = useState(1);
+  const refit = useCallback((contentW: number) => {
+    const box = boxW.current;
+    if (!box || !contentW) return;
+    setFit(prev => {
+      if (contentW > box + 2) return Math.max(KPI_MIN_FIT_SCALE, prev * box / contentW);
+      if (prev < 1 && contentW < box - 24) return Math.min(1, prev * box / contentW);
+      return prev;
+    });
+    // Вміст став вужчим за екран (інший період, інші суми) — зсув прокрутки,
+    // що лишився від попереднього свайпу, різав ПЕРШИЙ лічильник зліва.
+    if (contentW <= box + 2) scrollRef.current?.scrollTo({ x: 0, animated: false });
+  }, []);
+  const lastContentW = useRef(0);
   const titleBlock = (title || subtitle) ? (
     <View style={{ flexShrink: 1, minWidth: 220 }}>
       {title ? (
@@ -116,12 +150,15 @@ export function PageHeader({ title, subtitle, kpis, action, bleed = 0, style }: 
         {titleBlock}
         {kpis ? (
           <ScrollView
+            ref={scrollRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            onLayout={e => { boxW.current = Math.round(e.nativeEvent.layout.width); refit(lastContentW.current); }}
+            onContentSizeChange={w => { lastContentW.current = w; refit(w); }}
             style={bleed ? { marginHorizontal: -bleed } : null}
             contentContainerStyle={[st.kpiRow, bleed ? { paddingHorizontal: bleed } : null]}>
-            {kpis}
+            <KpiScaleContext.Provider value={fit}>{kpis}</KpiScaleContext.Provider>
           </ScrollView>
         ) : null}
         {action ? <View style={{ alignSelf: 'flex-start' }}>{action}</View> : null}

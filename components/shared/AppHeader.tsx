@@ -139,6 +139,13 @@ function TimerPill() {
   );
 }
 
+/**
+ * Телефон: верхній відступ прокрутки над part="body" — ОДИН на всі розділи.
+ * Колись кожна вкладка мала свій (0/4/8/12), і великий заголовок стрибав на
+ * 4–12pt при перемиканні вкладок і підрозділів Фінансів (аудит 2026-12-22).
+ */
+export const HEADER_BODY_TOP = 8;
+
 export function AppHeader({
   title, eyebrow, subtitle, kpis, actions, showMenu = true, onSearch, searchLabel,
   back, titleStyle, children, paddingBottom, viewSwitch, titleMenu, part, scrolled = false, insetX = 0,
@@ -266,7 +273,10 @@ export function AppHeader({
             titleStyle={titleStyle}
             paddingTop={4}
             paddingBottom={paddingBottom}
-            actions={titleMenuButton ?? undefined}>
+            // Без бургера рядок заголовка був 38pt, з бургером — 44 (заголовок
+            // центрується), і H1 сидів на 3pt вище на Налаштуваннях/Часі, ніж
+            // на Завданнях/Фінансах. Розпірка тримає рядок 44 завжди.
+            actions={titleMenuButton ?? <View style={st.titleStrut} />}>
             {below}
           </ScreenHeader>
         </View>
@@ -358,6 +368,7 @@ const st = StyleSheet.create({
   // Лічильники — підпис під числом (KpiCounter), тож вирівнювання по верху.
   kpiRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 28 },
   titleRight: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  titleStrut: { width: 0, height: 44 },
   bellDot: { position: 'absolute', top: 8, right: 8 },
   // HEADER-44: ціль кожної кнопки шапки — сама рамка 44×44, а не 36 + hitSlop
   // (hitSlop не виходить за межі смуги, тож давав ті самі 36–40). Проміжок 8

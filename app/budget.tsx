@@ -62,6 +62,7 @@ import { LoadErrorNotice } from '@/components/finance/LoadErrorNotice';
 import { MonthPicker } from '@/components/shared/MonthPicker';
 import { HeaderButton, ScreenHeader } from '@/components/shared/ScreenHeader';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
+import { HEADER_BODY_TOP } from '@/components/shared/AppHeader';
 import { isSameMonth as sameMonth } from '@/utils/dateUtils';
 import {
   buildBudgetRows,
@@ -628,7 +629,7 @@ export function BudgetPanel({ embedded }: { embedded?: BudgetEmbed } = {}) {
       <ScrollView
         contentContainerStyle={[contentWidth, {
           paddingHorizontal: 20,
-          paddingTop: embedded ? 12 : 0,
+          paddingTop: embedded ? (isWide ? 12 : HEADER_BODY_TOP) : 0,
           paddingBottom: embedded ? embedded.bottomInset + 24 : 100,
         }]}
         showsVerticalScrollIndicator={false}

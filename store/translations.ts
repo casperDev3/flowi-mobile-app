@@ -3526,6 +3526,7 @@ export interface Translations {
     pending: string; conflict: string; recordFallback: string;
     fieldTitle: string; fieldDescription: string; fieldComment: string; fieldResult: string;
     fieldDeadline: string; fieldPriority: string; rejected: string; rejectedFallback: string;
+    rejectedTitle: string; rejectedMore: string; rejectedDismiss: string;
   };
   // ── end area: project-team-ui ──
   // ── area: integrations-errors ──
@@ -3828,7 +3829,7 @@ const uk: Translations = {
   unitMinute: 'хв',
   txEmptyTitle: 'Оберіть транзакцію',
   txEmptyHint: 'Деталі та історія змін зʼявляться тут',
-  unitKcal: 'кк',
+  unitKcal: 'ккал',
   unitKg: 'кг',
   unitGram: 'г',
   tabTasks: 'Завдання',
@@ -6476,9 +6477,9 @@ const uk: Translations = {
   hautoBpm: 'уд/хв',
   hautoKm: 'км',
   hautoKg: 'кг',
-  hautoKcal: 'кк',
+  hautoKcal: 'ккал',
   hautoMin: 'хв',
-  hautoActiveKcal: 'Активні кк',
+  hautoActiveKcal: 'Активні ккал',
   hautoActiveCalories: 'Активні калорії',
   hautoFlights: 'Поверхи',
   hautoHrAvgShort: 'Середній',
@@ -6988,6 +6989,7 @@ const uk: Translations = {
     pending: 'Є зміни, що очікують синхронізації.', conflict: 'Колега змінив «{title}». Показано серверну версію.', recordFallback: 'запис',
     fieldTitle: 'Назва', fieldDescription: 'Опис', fieldComment: 'Коментар', fieldResult: 'Результат',
     fieldDeadline: 'Дедлайн', fieldPriority: 'Пріоритет', rejected: 'Зміну не застосовано: {detail}', rejectedFallback: 'перевірте права та стан завдання',
+    rejectedTitle: 'Не застосовано змін: {n}', rejectedMore: 'і ще {n}', rejectedDismiss: 'Сховати',
   },
   // ── end area: project-team-ui ──
   // ── area: integrations-errors ──
@@ -10629,6 +10631,7 @@ const en: Translations = {
     pending: 'Some changes are waiting to sync.', conflict: 'A teammate changed “{title}”. Showing the server version.', recordFallback: 'record',
     fieldTitle: 'Title', fieldDescription: 'Description', fieldComment: 'Comment', fieldResult: 'Result',
     fieldDeadline: 'Deadline', fieldPriority: 'Priority', rejected: 'Change not applied: {detail}', rejectedFallback: 'check your permissions and the task state',
+    rejectedTitle: 'Changes not applied: {n}', rejectedMore: 'and {n} more', rejectedDismiss: 'Dismiss',
   },
   // ── end area: project-team-ui ──
   // ── area: integrations-errors ──

@@ -23,6 +23,7 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ScrollHeaderSlot, useScrollHeaderScroll } from '@/components/shared/ScrollHeaderSlot';
+import { HEADER_BODY_TOP } from '@/components/shared/AppHeader';
 
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { fontFamily, radius, space, type as dsType } from '@/constants/theme';
@@ -431,7 +432,8 @@ export function ReportsTab(props: ReportsTabProps) {
     <ScrollView
       // На планшеті дашборд не розповзається ширше за Layout.wideMaxWidth.
       contentContainerStyle={[
-        { paddingHorizontal: 20, paddingTop: 12, paddingBottom: bottomInset + 24 },
+        // Телефон: той самий відступ над шапкою, що й «Операції» — інакше H1 стрибав на 4pt.
+        { paddingHorizontal: 20, paddingTop: isWide ? 12 : HEADER_BODY_TOP, paddingBottom: bottomInset + 24 },
         isWide && WIDE_COLUMN,
       ]}
       showsVerticalScrollIndicator={false}

@@ -167,7 +167,15 @@ export default function HealthHubScreen() {
       />
       <KpiCounter value={h.today.sleep ? fmtSleep(h.today.sleep) : '—'} label={tr.sleep} onPress={() => setTab('sleep')} />
     </>
-  ) : undefined;
+  ) : (
+    // До першого читання — «—» на тих самих місцях: без рядка KPI шапка
+    // вставляла його по приходу даних і вкладка стрибала вниз.
+    <>
+      <KpiCounter value="—" label={tr.calories} />
+      <KpiCounter value="—" label={tr.steps} />
+      <KpiCounter value="—" label={tr.sleep} />
+    </>
+  );
 
   /**
    * Бургер (☰) навпроти заголовка (11.2026, рішення власника): «Історія» й

@@ -295,6 +295,9 @@ export function NotesWorkspace({
   const archiveMode = archive ? 'archived' as const : 'active' as const;
   const activeScoped = useMemo(() => selectNotes(scoped, { archived: 'active' }), [scoped]);
   const tagChips = useMemo(() => collectNoteTags(selectNotes(scoped, { archived: archiveMode }), locale), [scoped, archiveMode, locale]);
+  // KPI «Теги» — з тих самих активних нотаток, що й інші два лічильники: з
+  // tagChips (залежить від «Архіву») колонка зникала при перемиканні фільтра.
+  const activeTagCount = useMemo(() => collectNoteTags(activeScoped, locale).length, [activeScoped, locale]);
   const sections: NotesSection[] = useMemo(() => groupNotesByProject(
     selectNotes(scoped, { search: query, sort, tag: tagFilter, locale, archived: archiveMode }), projectNames, locale)
     .map(group => ({
@@ -584,7 +587,7 @@ export function NotesWorkspace({
                 <>
                   <KpiCounter value={activeScoped.length} label={tr.notes} />
                   <KpiCounter value={activeScoped.filter(n => n.pinned).length} label={tr.notesPinned} />
-                  {tagChips.length > 0 ? <KpiCounter value={tagChips.length} label={tr.notesTagsLabel} /> : null}
+                  {activeTagCount > 0 ? <KpiCounter value={activeTagCount} label={tr.notesTagsLabel} /> : null}
                 </>
               }
             />
@@ -675,7 +678,10 @@ export function NotesWorkspace({
                 ))}
                 {button(tr.notesArchiveFilter, () => setArchive(value => !value), 'notes-archive-filter', false, archive)}
               </ScrollView>
-              {tagChips.length > 0 && (
+              {/* Рядок тегів лишається й в «Архіві» без тегів (лише «Усі теги»):
+                  інакше список під ним підскакував на ~52pt при кожному
+                  перемиканні Всі ↔ Архів (аудит верстки 2026-12-22). */}
+              {(tagChips.length > 0 || activeTagCount > 0) && (
                 <ScrollView testID="notes-tag-filter" horizontal showsHorizontalScrollIndicator={false}
                   style={s.chipScroll} contentContainerStyle={s.tagRow} keyboardShouldPersistTaps="handled">
                   {button(tr.notesTagsAll, () => setTagFilter(null), 'notes-tag-all', false, tagFilter === null)}

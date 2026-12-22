@@ -110,12 +110,11 @@ export function ProjectSidebar({
     sub:      t.text.secondary,
     accent,
     // Fluent 2 (паритет із вебом, 2026-12-19): активний розділ — тиха заливка
-    // surface.fill + пряма смужка 3 px ліворуч (окремий View, borderRadius 0),
-    // без тіні; текст і іконка — text.primary.
+    // surface.fill без бокової смуги (правило власника, 22.12.2026) і без тіні;
+    // текст і іконка — text.primary.
     activeBg: t.surface.fill,
     onActive: t.text.primary,
     activeText: t.text.primary,
-    activeBar: t.action.primary,
   };
 
   const goSection = (route: string) => router.push(route as never);
@@ -133,7 +132,6 @@ export function ProjectSidebar({
         accessibilityState={{ selected: active }}
         accessibilityLabel={label}
         style={[st.row, collapsed && st.rowCollapsed, active && { backgroundColor: c.activeBg }]}>
-        {active ? <View pointerEvents="none" style={[st.activeBar, { backgroundColor: c.activeBar }]} /> : null}
         <IconSymbol name={icon} size={18} color={active ? c.onActive : c.sub} />
         {!collapsed && (
           <Text numberOfLines={1} style={{ color: active ? c.activeText : c.text, fontSize: 14, fontFamily: active ? fontFamily.semibold : fontFamily.medium, flex: 1 }}>
@@ -267,6 +265,5 @@ const st = StyleSheet.create({
   sep:        { height: StyleSheet.hairlineWidth, marginHorizontal: 8, marginVertical: 8 },
   row:        { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 44, paddingHorizontal: 12, borderRadius: radius.control },
   // Пряма смужка активного розділу (не рамка на заокругленому блоці).
-  activeBar:  { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 0 },
   rowCollapsed: { justifyContent: 'center', paddingHorizontal: 0 },
 });

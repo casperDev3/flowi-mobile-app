@@ -313,14 +313,12 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
     accent:   t.text.primary,
   };
   // Fluent 2 (паритет із вебом app/fluent.css, 2026-12-19): активний пункт —
-  // тиха тонована заливка surface.fill (muted ≥ 4.5:1 на ній) + ПРЯМА смужка
-  // 3 px ліворуч окремим View з borderRadius 0 (див. activeBar). Без тіні й
-  // світіння: тінь/рамка на заокругленому блоці гнеться дугою по радіусу.
+  // лише тиха тонована заливка surface.fill (muted ≥ 4.5:1 на ній). Без бокової
+  // смуги (правило власника: жодних кольорових бокових смуг, 22.12.2026), тіні й світіння.
   // Акцент модуля — лише колір іконки; кружок під іконкою прозорий (як на вебі).
   const activeStyle = (_accent: GlassAccent) => ({
     backgroundColor: t.surface.fill,
   });
-  const activeBar = <View pointerEvents="none" style={[st.activeBar, { backgroundColor: t.action.primary }]} />;
   const activeIcon = (accent: GlassAccent) => g.accent[accent].ink;
   const activeText = (_accent: GlassAccent) => t.text.primary;
   const iconChip = (_accent: GlassAccent, _active: boolean) => ({
@@ -487,7 +485,6 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
                     accessibilityState={{ selected: active }}
                     {...pinA11y(item)}
                     style={[st.row, pinnedGroup && { flex: 1 }, active && activeStyle(accent)]}>
-                    {active ? activeBar : null}
                     <View style={[st.rowChip, iconChip(accent, active)]}>
                       <IconSymbol name={item.icon} size={16} color={active ? activeIcon(accent) : idleIcon(accent)} />
                     </View>
@@ -618,8 +615,7 @@ export function NavSidebar({ pathname, isDark, variant = 'docked', width, onNavi
                       accessibilityState={{ selected: active }}
                       {...pinA11y(item)}
                       style={[st.railItem, active && activeStyle(accent)]}>
-                      {active ? activeBar : null}
-                      <View style={[st.railChip, active ? null : iconChip(accent, false)]}>
+                        <View style={[st.railChip, active ? null : iconChip(accent, false)]}>
                         <IconSymbol name={item.icon} size={18} color={active ? activeIcon(accent) : idleIcon(accent)} />
                       </View>
                       {item.route === '/(tabs)/settings' && (
@@ -690,7 +686,6 @@ const st = StyleSheet.create({
   railItem:   { width: 52, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.control },
   // Пряма смужка активного пункту: окремий View, borderRadius 0, відступ від
   // кутів 8 — не торкається заокруглення рядка.
-  activeBar:  { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3, borderRadius: 0 },
   railBadge:  { position: 'absolute', top: 10, right: 12 },
   railCount:  { position: 'absolute', bottom: 4, fontSize: 10, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] },
   // Крапка «поточний розділ усередині» на згорнутому заголовку групи.

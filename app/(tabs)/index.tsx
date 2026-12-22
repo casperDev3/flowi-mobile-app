@@ -2398,7 +2398,11 @@ export default function TasksScreen() {
                   value={scope}
                   onChange={key => { haptic.light(); selectScope(key); }}
                   accessibilityLabel={tr.tasks}
-                  style={{ flex: 1, minWidth: 0 }}
+                  // flexGrow явно: SectionTabs ставить track.flexGrow 0, а явний
+                  // flexGrow у Yoga перемагає скорочення `flex` — з одним `flex: 1`
+                  // вийшло б flexBasis 0 + flexGrow 0, і вкладки (Сьогодні/Тиждень/
+                  // Всі) мали ширину 0 на iPhone (симулятор, 2026-12-22).
+                  style={{ flex: 1, flexGrow: 1, minWidth: 0 }}
                 />
 
                 {/* Фільтри — поруч із перемикачем, а не в хедері: обидва

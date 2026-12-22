@@ -323,6 +323,8 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
                       onPress={() => toggleIn(setOutsideOpen, group.id)}
                       accessibilityRole="button"
                       accessibilityState={{ expanded: outside }}
+                      // Мітка явно — інакше iOS дописує назву SF-символу («go down»).
+                      accessibilityLabel={outside ? g.hideOutside : g.outsidePeriod.replace('{n}', String(shownOutside.length))}
                       testID={`task-group-outside-${group.id}`}
                       style={st.outsideBtn}>
                       <IconSymbol name={outside ? 'chevron.up' : 'chevron.down'} size={12} color={t.text.muted} />
@@ -496,7 +498,7 @@ export function TaskGroupPicker({ ids, onDone, groups, setGroups, pickerTasks, p
             );
           })}
           <OptionRow
-            label={`+ ${g.newGroup}`}
+            label={g.newGroup}
             active={false}
             icon="plus"
             colors={colors}

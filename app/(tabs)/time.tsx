@@ -827,7 +827,8 @@ export default function TimeScreen() {
         value={period}
         onChange={key => { haptic.light(); setPeriod(key); }}
         accessibilityLabel={tr.history}
-        style={{ flex: 1, minWidth: 0 }}
+        // flexGrow явно — див. app/(tabs)/index.tsx (інакше ширина 0).
+        style={{ flex: 1, flexGrow: 1, minWidth: 0 }}
       />
     </View>
   );

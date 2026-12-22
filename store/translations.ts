@@ -41,7 +41,23 @@ export type TaskGroupsKey =
   | 'allInGroups'
   | 'skipped'
   | 'expand'
-  | 'collapse';
+  | 'collapse'
+  | 'manage'
+  | 'manageTitle'
+  | 'manageSub'
+  | 'noneInPeriod'
+  | 'outsidePeriod'
+  | 'hideOutside'
+  | 'menu'
+  | 'doneAllShort'
+  | 'restoreAllShort'
+  | 'addTasks'
+  | 'copy'
+  | 'settingsShort'
+  | 'copied'
+  | 'toGroupSingle'
+  | 'deleteNamed'
+  | 'inGroup';
 
 export type IntegrationsHubKey =
   | 'title'
@@ -7115,6 +7131,22 @@ const uk: Translations = {
     skipped: '«{name}»: пропущено {n} — немає прав на задачу',
     expand: 'Розгорнути групу «{name}»',
     collapse: 'Згорнути групу «{name}»',
+    manage: 'Групи ({n})',
+    manageTitle: 'Усі групи',
+    manageSub: 'Задач: {n} · у періоді: {p}',
+    noneInPeriod: 'Немає груп із задачами на «{period}» — усі групи в «Групи»',
+    outsidePeriod: 'ще {n} поза періодом',
+    hideOutside: 'Сховати задачі поза періодом',
+    menu: 'Дії групи «{name}»',
+    doneAllShort: 'Виконати всі',
+    restoreAllShort: 'Повернути',
+    addTasks: 'Додати задачі',
+    copy: 'Копіювати',
+    settingsShort: 'Налаштування',
+    copied: 'Групу скопійовано',
+    toGroupSingle: 'До групи…',
+    deleteNamed: 'Видалити групу «{name}»',
+    inGroup: 'Зараз у цій групі',
   },
   // ── area: integrations-hub (worksection-2way §13) ──
   integrationsHub: {
@@ -10738,6 +10770,22 @@ const en: Translations = {
     skipped: '“{name}”: skipped {n} — no rights to the task',
     expand: 'Expand group “{name}”',
     collapse: 'Collapse group “{name}”',
+    manage: 'Groups ({n})',
+    manageTitle: 'All groups',
+    manageSub: 'Tasks: {n} · in period: {p}',
+    noneInPeriod: 'No groups with tasks for “{period}” — all groups are under “Groups”',
+    outsidePeriod: '{n} more outside the period',
+    hideOutside: 'Hide tasks outside the period',
+    menu: 'Group “{name}” actions',
+    doneAllShort: 'Complete all',
+    restoreAllShort: 'Restore',
+    addTasks: 'Add tasks',
+    copy: 'Copy',
+    settingsShort: 'Settings',
+    copied: 'Group copied',
+    toGroupSingle: 'To group…',
+    deleteNamed: 'Delete group “{name}”',
+    inGroup: 'Currently in this group',
   },
   // ── area: integrations-hub (worksection-2way §13) ──
   integrationsHub: {

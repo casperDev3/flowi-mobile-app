@@ -173,7 +173,7 @@ export function runningTaskIdSet(timers: readonly ActiveTimer[]): Set<string> {
  * сторонні таймери задач спершу зупинити.
  */
 export function planGroupStart(
-  group: Pick<TaskGroup, "stopOthersOnStart">,
+  group: Pick<TaskGroup, "stopOthersOnStart"> & { taskIds?: readonly string[] },
   tasks: readonly Task[],
   timers: readonly ActiveTimer[],
   canEdit: (task: Task) => boolean,
@@ -189,9 +189,85 @@ export function planGroupStart(
     }
     start.push(task);
   }
-  const members = new Set(tasks.map((task) => task.id));
+  // «Свої» — уся група, а не лише задачі періоду, які стартуємо: таймер
+  // учасника групи поза періодом не є «стороннім» і не зупиняється.
+  const members = new Set([...(group.taskIds ?? []), ...tasks.map((task) => task.id)]);
   const stopTaskIds = group.stopOthersOnStart
     ? [...running].filter((taskId) => !members.has(taskId))
     : [];
   return { start, skipped, stopTaskIds };
+}
+
+/**
+ * Перенести задачі в групу: додати в `targetId` і прибрати з усіх інших —
+ * задача живе щонайбільше в одній групі (інакше показалась би двічі).
+ * Незмінені групи повертаються тими самими обʼєктами.
+ */
+export function withTasksMovedTo(
+  groups: readonly TaskGroup[],
+  targetId: string,
+  ids: readonly string[],
+  now: Date = new Date(),
+): TaskGroup[] {
+  return groups.map((group) =>
+    group.id === targetId
+      ? withTasksAdded(group, ids, now) ?? group
+      : withTasksRemoved(group, ids, now) ?? group,
+  );
+}
+
+/** Група очима обраного періоду. */
+export interface PeriodTaskGroupView {
+  group: TaskGroup;
+  /** Задачі групи, що потрапляють у період (той самий набір, що список дня). */
+  period: Task[];
+  /** Решта задач групи — під приміткою «ще N поза періодом». */
+  outside: Task[];
+  /** Задачі періоду до показу (з урахуванням `hideDone`) — і для «Копіювати». */
+  shown: Task[];
+  /** Задачі поза періодом до показу (з урахуванням `hideDone`). */
+  shownOutside: Task[];
+}
+
+/**
+ * Розкласти групу на «в періоді» / «поза періодом». Предикат періоду тут НЕ
+ * рахується: `periodIds` — id задач, які зараз показав би список дня
+ * (applyTaskScope поверх filterTasksForList), тож правило одне на обидва.
+ */
+export function periodGroupView(
+  group: TaskGroup,
+  tasksById: ReadonlyMap<string, Task>,
+  periodIds: ReadonlySet<string>,
+): PeriodTaskGroupView {
+  const period: Task[] = [];
+  const outside: Task[] = [];
+  for (const task of tasksOfGroup(group, tasksById)) {
+    (periodIds.has(task.id) ? period : outside).push(task);
+  }
+  const keep = (task: Task) => !group.hideDone || task.status !== "done";
+  return { group, period, outside, shown: period.filter(keep), shownOutside: outside.filter(keep) };
+}
+
+/** Смуга груп для періоду: лише групи, у яких є хоч одна задача періоду. */
+export function taskGroupsForPeriod(
+  groups: readonly TaskGroup[],
+  tasksById: ReadonlyMap<string, Task>,
+  periodIds: ReadonlySet<string>,
+): PeriodTaskGroupView[] {
+  return groups
+    .map((group) => periodGroupView(group, tasksById, periodIds))
+    .filter((view) => view.period.length > 0);
+}
+
+/**
+ * «Копіювати» групу: заголовок `## назва`, далі кожна задача тим самим
+ * форматом, що й одиночне копіювання (taskToMarkdown), через порожній рядок.
+ */
+export function taskGroupMarkdown<T>(
+  name: string,
+  tasks: readonly T[],
+  formatTask: (task: T) => string,
+): string {
+  const heading = `## ${name.trim() || "Без назви"}`;
+  return [heading, ...tasks.map(formatTask).filter((block) => block.trim().length > 0)].join("\n\n");
 }

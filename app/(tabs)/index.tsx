@@ -54,7 +54,7 @@ import { openRecordMove, RECORD_MOVE_AFTER_CLOSE_MS } from '@/components/shared/
 import { MeetingProjectChip } from '@/components/meetings/MeetingProjectChip';
 import {isLead,taskRights} from '@/utils/teamwork';
 import { TeamTaskPanel, hasTeamContext } from '@/components/projects/TeamTaskPanel';
-import { TaskDetailHeader, type TaskDetailTab } from '@/components/tasks/TaskDetailHeader';
+import { TaskDetailHeader, TaskDetailHeaderAction, type TaskDetailTab } from '@/components/tasks/TaskDetailHeader';
 import { TaskCardActivity, TaskCardDetails, TaskCardMain } from '@/components/tasks/card/TaskCardSections';
 import { OptionField, ReminderSheet, useOptionSheet, type SheetOption } from '@/components/tasks/card/fields';
 import { restoreToggledTask, toggledTask, toggleTaskInList, undoToggleInList } from '@/utils/taskToggle';
@@ -117,7 +117,7 @@ import {
 import { TaskCompactCard } from '@/components/tasks/TaskCompactCard';
 import { TaskGroupsPanel, sectionsByStatus } from '@/components/tasks/TaskGroupsPanel';
 import { useTaskPeriodStrings } from '@/components/tasks/taskPeriodStrings';
-import { normalizeTaskGroups, type TaskGroup } from '@/utils/taskGroups';
+import { normalizeTaskGroups, taskGroupMarkdown, type TaskGroup } from '@/utils/taskGroups';
 import { copyTextToClipboard } from '@/utils/clipboard';
 import { taskMarkdownLabels, taskToMarkdown } from '@/utils/taskMarkdown';
 import { isWeekTask } from '@/utils/taskToday';
@@ -840,6 +840,13 @@ export default function TasksScreen() {
     [filteredAll, listQuery, storedTaskStatuses, today],
   );
 
+  /**
+   * id задач обраного періоду — рівно той самий набір, що список дня
+   * (`filtered`, ДО вилучення задач груп). Смуга груп показує лише групи з
+   * хоч однією такою задачею, а в групі — лише їх (решта — «ще N поза періодом»).
+   */
+  const periodTaskIds = useMemo(() => new Set(filtered.map(t => t.id)), [filtered]);
+
   /** Список дня без задач, що лежать у групах (вони — у смузі груп). */
   const listFiltered = useMemo(
     () => (groupedIds.size ? filtered.filter(t => !groupedIds.has(t.id)) : filtered),
@@ -1250,6 +1257,13 @@ export default function TasksScreen() {
     void copyTextToClipboard(text).then(ok => { if (ok) showUndo(tr.taskCopied); });
   }, [projects, sprints, taskStatuses, tr, showUndo]);
 
+  /** «Копіювати» групи: `## назва` + кожна показана задача форматом copyTask. */
+  const copyTaskGroup = useCallback((group: TaskGroup, list: Task[]) => {
+    const labels = taskMarkdownLabels(tr);
+    const text = taskGroupMarkdown(group.name, list, task => taskToMarkdown(task, { projects, sprints, columns: taskStatuses }, labels));
+    void copyTextToClipboard(text).then(ok => { if (ok) showUndo(tr.taskGroups.copied); });
+  }, [projects, sprints, taskStatuses, tr, showUndo]);
+
   const copySubtask = useCallback((sub: { title: string }) => {
     void copyTextToClipboard(sub.title).then(ok => { if (ok) showUndo(tr.subtaskCopied); });
   }, [tr, showUndo]);
@@ -1485,16 +1499,23 @@ export default function TasksScreen() {
     );
   }, [projectRoles, tr, getTimerForTask, setTasks, clearBulk, showUndo, integrations]);
 
+  /**
+   * Смуга груп (а з нею й аркуш «До групи…») змонтована лише в режимі
+   * «Список» поза фільтром «Виконані» — так само гейтимо й дії, що її відкривають.
+   */
+  const groupsStripShown = initialized && filter !== 'done' && zoneState.view !== 'columns';
+
   const bulkActions = useMemo(() => {
     const ids = [...bulkIds];
     const one = ids.length === 1 ? tasks.find(t => t.id === ids[0]) : undefined;
     return [
       { key: 'done', label: tr.completed, icon: 'checkmark.circle.fill' as const, onPress: bulkMarkDone, testID: 'bulk-done' },
-      { key: 'group', label: tr.taskGroups.toGroup, icon: 'rectangle.stack' as const, onPress: () => { setGroupPickIds(ids); clearBulk(); }, testID: 'bulk-to-group' },
+      // Вибір групи живе в смузі груп (див. groupsStripShown).
+      ...(groupsStripShown ? [{ key: 'group', label: tr.taskGroups.toGroup, icon: 'rectangle.stack' as const, onPress: () => { setGroupPickIds(ids); clearBulk(); }, testID: 'bulk-to-group' }] : []),
       ...(one ? [{ key: 'copy', label: tr.copyTask, icon: 'doc.on.doc' as const, onPress: () => { copyTask(one); clearBulk(); }, testID: 'bulk-copy' }] : []),
       { key: 'delete', label: tr.delete, icon: 'trash.fill' as const, tone: 'danger' as const, onPress: () => deleteTasksBulk(ids), testID: 'bulk-delete' },
     ];
-  }, [bulkIds, tasks, tr.completed, tr.copyTask, tr.delete, tr.taskGroups.toGroup, bulkMarkDone, copyTask, clearBulk, deleteTasksBulk]);
+  }, [bulkIds, tasks, groupsStripShown, tr.completed, tr.copyTask, tr.delete, tr.taskGroups.toGroup, bulkMarkDone, copyTask, clearBulk, deleteTasksBulk]);
 
   /** Свайп рядка вліво (телефон і планшет): «Виконано», «Видалити». */
   const swipeActionsFor = useCallback((task: Task) => [
@@ -2061,6 +2082,21 @@ export default function TasksScreen() {
       onRename={canPlanSelectedTask ? title => editTaskFields(selectedTask.id, { title }) : undefined}
       onClose={() => closeTaskDetail(false)}
       onCopy={() => copyTask(selectedTask)}
+      // «До групи…» для однієї задачі (довгий тап лишається масовим вибором).
+      // Вибір групи — аркуш смуги груп поза деталлю: деталь спершу закриваємо
+      // (NEW-02), як і «Перенести». Без смуги груп (groupsStripShown) — немає й дії.
+      actions={groupsStripShown ? (
+        <TaskDetailHeaderAction
+          icon="rectangle.stack"
+          label={tr.taskGroups.toGroupSingle}
+          color={c.sub}
+          onPress={() => {
+            const id = selectedTask.id;
+            closeTaskDetail(false);
+            setTimeout(() => setGroupPickIds([id]), RECORD_MOVE_AFTER_CLOSE_MS);
+          }}
+        />
+      ) : undefined}
       // B38: «Перенести / Копіювати в…» — деталь спершу закриваємо (NEW-02).
       onMove={() => {
         const target = { collection: 'tasks' as const, localId: selectedTask.id, title: selectedTask.title, record: selectedTask as unknown as Record<string, unknown> };
@@ -2582,17 +2618,19 @@ export default function TasksScreen() {
     <>
             {!isWide && filterBar}
 
-            {initialized && filter !== 'done' ? (
+            {groupsStripShown ? (
               <TaskGroupsPanel
                 groups={taskGroups}
                 setGroups={setTaskGroups}
                 tasksById={tasksById}
+                periodIds={periodTaskIds}
                 pickerTasks={groupPickerTasks}
                 periodLabel={periodStrings.periods[period]}
                 sectionsOf={groupSectionsOf}
                 renderCard={renderGroupCard}
                 canEdit={canEditTaskRow}
                 onToggle={handleToggleTask}
+                onCopyGroup={copyTaskGroup}
                 bulkIds={groupPickIds}
                 onBulkDone={() => setGroupPickIds(null)}
               />

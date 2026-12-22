@@ -24,11 +24,12 @@ import {
   TASK_GROUP_COLORS,
   TASK_GROUP_NAME_MAX,
   buildTaskGroup,
+  periodGroupView,
   planGroupStart,
   runningTaskIdSet,
   taskGroupStats,
-  tasksOfGroup,
-  withTasksAdded,
+  taskGroupsForPeriod,
+  withTasksMovedTo,
   withTasksRemoved,
   type TaskGroup,
 } from '@/utils/taskGroups';
@@ -68,10 +69,21 @@ export function sectionsByStatus(
 
 type CardMode = { kind: 'group' } | { kind: 'picker'; selected: boolean; onPress: () => void };
 
+/**
+ * Аркуш, що закривається, ще ~150 ms змонтований (NEW-02) — наступний
+ * відкриваємо після його закриття, інакше iOS не покаже другий Modal.
+ */
+const SHEET_SWAP_MS = 250;
+
 export interface TaskGroupsPanelProps {
   groups: TaskGroup[];
   setGroups: React.Dispatch<React.SetStateAction<TaskGroup[]>>;
   tasksById: ReadonlyMap<string, Task>;
+  /**
+   * id задач, які зараз показує список дня (той самий `filtered` екрана, ДО
+   * вилучення задач груп). Група видна, лише якщо в ній є хоч одна така.
+   */
+  periodIds: ReadonlySet<string>;
   /** Кандидати редактора — задачі обраного періоду без чужих груп + обрані. */
   pickerTasks: (groupId: string | null, seed: readonly string[]) => Task[];
   periodLabel: string;
@@ -81,27 +93,35 @@ export interface TaskGroupsPanelProps {
   canEdit: (task: Task) => boolean;
   /** Перемкнути «виконано» одній задачі — те саме, що галочка в списку. */
   onToggle: (task: Task) => void;
-  /** Задачі з масової дії «До групи»: показати вибір групи. */
+  /** «Копіювати» групу: екран форматує задачі (taskToMarkdown) і показує тост. */
+  onCopyGroup: (group: TaskGroup, tasks: Task[]) => void;
+  /** Задачі з «До групи» (масова дія або одна задача): показати вибір групи. */
   bulkIds: string[] | null;
   onBulkDone: () => void;
 }
 
-type EditorState = { mode: 'create'; seed: string[] } | { mode: 'edit'; groupId: string };
+type EditorState =
+  | { mode: 'create'; seed: string[] }
+  | { mode: 'edit'; groupId: string; tasksOnly?: boolean };
 
 export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
   const {
-    groups, setGroups, tasksById, pickerTasks, periodLabel, sectionsOf, renderCard,
-    canEdit, onToggle, bulkIds, onBulkDone,
+    groups, setGroups, tasksById, periodIds, pickerTasks, periodLabel, sectionsOf, renderCard,
+    canEdit, onToggle, onCopyGroup, bulkIds, onBulkDone,
   } = props;
   const { tr } = useI18n();
   const g = tr.taskGroups;
   const { t, isDark } = useDS();
   const { activeTimers, startTaskTimer, stopTimerForTask } = useTimerContext();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const [outsideOpen, setOutsideOpen] = useState<ReadonlySet<string>>(() => new Set());
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
   const [busyGroup, setBusyGroup] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const running = useMemo(() => runningTaskIdSet(activeTimers), [activeTimers]);
+  const views = useMemo(() => taskGroupsForPeriod(groups, tasksById, periodIds), [groups, tasksById, periodIds]);
 
   const colors: CardColors = useMemo(() => ({
     text: t.text.primary,
@@ -112,11 +132,13 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
     sheet: glassOf(t).sheet,
   }), [t]);
 
-  const toggleExpanded = (id: string) => setExpanded(current => {
+  const toggleIn = (setter: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>, id: string) => setter(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
+
+  const openLater = (fn: () => void) => setTimeout(fn, SHEET_SWAP_MS);
 
   const runGroup = async (group: TaskGroup, work: () => Promise<string | null>) => {
     setBusyGroup(group.id);
@@ -133,6 +155,8 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
   const skippedNote = (group: TaskGroup, n: number) =>
     n ? g.skipped.replace('{name}', group.name).replace('{n}', String(n)) : null;
 
+  // Дії групи — ЛИШЕ над задачами періоду. «Свої» для stopOthersOnStart —
+  // уся група (planGroupStart бере group.taskIds).
   const startAll = (group: TaskGroup, tasks: Task[]) => runGroup(group, async () => {
     const plan = planGroupStart(group, tasks, activeTimers, canEdit);
     for (const taskId of plan.stopTaskIds) await stopTimerForTask(taskId);
@@ -160,44 +184,98 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
   const removeTask = (groupId: string, taskId: string) =>
     setGroups(prev => prev.map(item => (item.id === groupId ? withTasksRemoved(item, [taskId]) ?? item : item)));
 
-  const addToGroup = (groupId: string, ids: readonly string[]) =>
-    setGroups(prev => prev.map(item => (item.id === groupId ? withTasksAdded(item, ids) ?? item : item)));
+  const confirmDelete = (group: TaskGroup) => {
+    Alert.alert(g.deleteTitle.replace('{name}', group.name), g.deleteBody, [
+      { text: tr.cancel, style: 'cancel' },
+      { text: tr.delete, style: 'destructive', onPress: () => setGroups(prev => prev.filter(item => item.id !== group.id)) },
+    ]);
+  };
+
+  const renderTaskRow = (group: TaskGroup, task: Task) => {
+    const isRunning = running.has(task.id);
+    const editable = canEdit(task);
+    return (
+      <View key={task.id} style={st.row}>
+        <View style={{ flex: 1 }}>{renderCard(task, { kind: 'group' })}</View>
+        <View style={st.rowActions}>
+          {task.status !== 'done' && editable ? (
+            <IconAction
+              label={(isRunning ? g.stopTimer : g.startTimer).replace('{title}', task.title)}
+              icon={isRunning ? 'stop.fill' : 'play.fill'}
+              onPress={() => void (isRunning
+                ? stopTimerForTask(task.id)
+                : startTaskTimer({ id: task.id, title: task.title, status: task.status, kanbanColumnId: task.kanbanColumnId, projectId: task.projectId }))}
+              color={isRunning ? t.status.success : t.text.primary}
+            />
+          ) : null}
+          <IconAction
+            label={g.removeFromGroup.replace('{title}', task.title)}
+            icon="xmark"
+            onPress={() => removeTask(group.id, task.id)}
+            color={t.text.secondary}
+          />
+        </View>
+      </View>
+    );
+  };
+
+  const renderSections = (group: TaskGroup, list: readonly Task[]) => sectionsOf(list).map(section => (
+    <View key={section.key} style={{ gap: 6 }}>
+      <SectionHead section={section} />
+      {section.tasks.map(task => renderTaskRow(group, task))}
+    </View>
+  ));
+
+  const menuView = menuFor ? views.find(view => view.group.id === menuFor) ?? null : null;
+  const menuStats = menuView ? taskGroupStats(menuView.period, running) : null;
+  const menuAllDone = !!menuStats && menuStats.total > 0 && menuStats.done === menuStats.total;
 
   return (
     <View style={{ marginBottom: 16, gap: 8 }} testID="task-groups">
       <View style={st.head}>
         <IconSymbol name="rectangle.stack" size={15} color={t.text.secondary} />
-        <Text accessibilityRole="header" style={[st.headText, { color: t.text.primary }]}>{g.title}</Text>
-        {groups.length ? <Text style={[st.count, { color: t.text.secondary }]}>{groups.length}</Text> : null}
+        <Text accessibilityRole="header" numberOfLines={1} style={[st.headText, { color: t.text.primary }]}>{g.title}</Text>
         <View style={{ flex: 1 }} />
+        {groups.length ? (
+          <TouchableOpacity
+            onPress={() => setManageOpen(true)}
+            accessibilityRole="button"
+            testID="task-groups-manage"
+            style={[st.pillBtn, { backgroundColor: glassOf(t).surfaceSubtle }]}>
+            <Text numberOfLines={1} style={{ color: t.text.primary, fontFamily: fontFamily.semibold, fontSize: 13 }}>
+              {g.manage.replace('{n}', String(groups.length))}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
         <TouchableOpacity
           onPress={() => setEditor({ mode: 'create', seed: [] })}
           accessibilityRole="button"
+          accessibilityLabel={g.newGroup}
           testID="task-groups-new"
-          style={[st.newBtn, { backgroundColor: glassOf(t).surfaceSubtle }]}>
-          <IconSymbol name="plus" size={14} color={t.text.primary} />
-          <Text style={{ color: t.text.primary, fontFamily: fontFamily.semibold, fontSize: 13 }}>{g.newGroup}</Text>
+          style={[st.plusBtn, { backgroundColor: glassOf(t).surfaceSubtle }]}>
+          <IconSymbol name="plus" size={16} color={t.text.primary} />
         </TouchableOpacity>
       </View>
 
       {!groups.length ? (
         <Text style={[st.hint, { color: t.text.secondary, backgroundColor: t.surface.fill }]}>{g.emptyHint}</Text>
+      ) : !views.length ? (
+        <Text style={{ color: t.text.secondary, fontSize: 12 }}>{g.noneInPeriod.replace('{period}', periodLabel)}</Text>
       ) : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={{ color: t.text.secondary, fontSize: 12 }}>{notice}</Text> : null}
 
-      {groups.map(group => {
-        const all = tasksOfGroup(group, tasksById);
-        const stats = taskGroupStats(all, running);
-        const shown = group.hideDone ? all.filter(task => task.status !== 'done') : all;
+      {views.map(({ group, period, shown, shownOutside }) => {
+        const stats = taskGroupStats(period, running);
         const open = expanded.has(group.id);
+        const outside = outsideOpen.has(group.id);
         const busy = busyGroup === group.id;
-        const allDone = stats.total > 0 && stats.done === stats.total;
         const dot = group.color || t.text.secondary;
         return (
           <View key={group.id} testID={`task-group-${group.id}`} style={[st.card, { backgroundColor: glassOf(t).surface }]}>
+            {/* Згорнута група — ОДИН рядок без переносу: крапка, назва, лічильник, ▶/■, ⋯. */}
             <View style={st.cardHead}>
               <TouchableOpacity
-                onPress={() => toggleExpanded(group.id)}
+                onPress={() => toggleIn(setExpanded, group.id)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}
                 accessibilityLabel={(open ? g.collapse : g.expand).replace('{name}', group.name)}
@@ -205,80 +283,141 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
                 <IconSymbol name={open ? 'chevron.down' : 'chevron.right'} size={12} color={t.text.secondary} />
                 <View style={[st.dot, { backgroundColor: dot }]} />
                 <Text numberOfLines={1} style={[st.name, { color: t.text.primary }]}>{group.name}</Text>
-                <Text style={[st.count, { color: t.text.secondary }]}>{stats.done}/{stats.total}</Text>
-                {stats.running ? (
-                  <Text style={{ color: t.status.success, fontSize: 12, fontFamily: fontFamily.semibold }}>
-                    {g.running.replace('{n}', String(stats.running))}
-                  </Text>
-                ) : null}
+                <Text numberOfLines={1} style={[st.count, { color: t.text.secondary }]}>{stats.done}/{stats.total}</Text>
               </TouchableOpacity>
               {stats.running ? (
-                <IconAction label={g.stopAll} icon="stop.fill" disabled={busy} onPress={() => void stopAll(group, all)} color={t.text.primary} />
-              ) : null}
-              {stats.startable ? (
-                <IconAction label={g.startAll} icon="play.fill" disabled={busy} onPress={() => void startAll(group, all)} color={t.text.primary} />
-              ) : null}
-              {stats.total ? (
-                allDone
-                  ? <IconAction label={g.restoreAll} icon="arrow.uturn.backward" disabled={busy} onPress={() => void setAllDone(group, all, false)} color={t.text.primary} />
-                  : <IconAction label={g.doneAll} icon="checkmark.circle" disabled={busy} onPress={() => void setAllDone(group, all, true)} color={t.text.primary} />
-              ) : null}
-              <IconAction label={g.settings} icon="slider.horizontal.3" disabled={busy} onPress={() => setEditor({ mode: 'edit', groupId: group.id })} color={t.text.secondary} />
+                <IconAction label={g.stopAll} icon="stop.fill" disabled={busy} onPress={() => void stopAll(group, period)} color={t.status.success} testID={`task-group-timer-${group.id}`} />
+              ) : (
+                <IconAction label={g.startAll} icon="play.fill" disabled={busy || !stats.startable} onPress={() => void startAll(group, period)} color={t.text.primary} testID={`task-group-timer-${group.id}`} />
+              )}
+              <IconAction
+                label={g.menu.replace('{name}', group.name)}
+                icon="ellipsis"
+                disabled={busy}
+                onPress={() => setMenuFor(group.id)}
+                color={t.text.secondary}
+                testID={`task-group-menu-${group.id}`}
+              />
             </View>
 
-            {stats.total ? (
-              <View style={[st.track, { backgroundColor: t.surface.fill }]}>
-                <View style={[st.fill, { width: `${Math.round((stats.done / stats.total) * 100)}%`, backgroundColor: group.color || t.status.success }]} />
-              </View>
-            ) : null}
+            <View style={[st.track, { backgroundColor: t.surface.fill }]}>
+              <View style={[st.fill, { width: `${stats.total ? Math.round((stats.done / stats.total) * 100) : 0}%`, backgroundColor: group.color || t.status.success }]} />
+            </View>
 
             {open ? (
               <View style={{ gap: 10, marginTop: 10 }}>
-                {shown.length ? sectionsOf(shown).map(section => (
-                  <View key={section.key} style={{ gap: 6 }}>
-                    <SectionHead section={section} />
-                    {section.tasks.map(task => {
-                      const isRunning = running.has(task.id);
-                      const editable = canEdit(task);
-                      return (
-                        <View key={task.id} style={st.row}>
-                          <View style={{ flex: 1 }}>{renderCard(task, { kind: 'group' })}</View>
-                          <View style={st.rowActions}>
-                            {task.status !== 'done' && editable ? (
-                              <IconAction
-                                label={(isRunning ? g.stopTimer : g.startTimer).replace('{title}', task.title)}
-                                icon={isRunning ? 'stop.fill' : 'play.fill'}
-                                onPress={() => void (isRunning
-                                  ? stopTimerForTask(task.id)
-                                  : startTaskTimer({ id: task.id, title: task.title, status: task.status, kanbanColumnId: task.kanbanColumnId, projectId: task.projectId }))}
-                                color={isRunning ? t.status.success : t.text.primary}
-                              />
-                            ) : null}
-                            <IconAction
-                              label={g.removeFromGroup.replace('{title}', task.title)}
-                              icon="xmark"
-                              onPress={() => removeTask(group.id, task.id)}
-                              color={t.text.secondary}
-                            />
-                          </View>
-                        </View>
-                      );
-                    })}
-                  </View>
-                )) : (
-                  <Text style={{ color: t.text.secondary, textAlign: 'center', paddingVertical: 8 }}>
-                    {all.length ? g.allDone : g.emptyGroup}
-                  </Text>
+                {shown.length ? renderSections(group, shown) : (
+                  <Text style={{ color: t.text.secondary, textAlign: 'center', paddingVertical: 8 }}>{g.allDone}</Text>
                 )}
+                {shownOutside.length ? (
+                  <>
+                    <TouchableOpacity
+                      onPress={() => toggleIn(setOutsideOpen, group.id)}
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: outside }}
+                      testID={`task-group-outside-${group.id}`}
+                      style={st.outsideBtn}>
+                      <IconSymbol name={outside ? 'chevron.up' : 'chevron.down'} size={12} color={t.text.muted} />
+                      <Text style={{ color: t.text.muted, fontSize: 13 }}>
+                        {outside ? g.hideOutside : g.outsidePeriod.replace('{n}', String(shownOutside.length))}
+                      </Text>
+                    </TouchableOpacity>
+                    {outside ? renderSections(group, shownOutside) : null}
+                  </>
+                ) : null}
               </View>
             ) : null}
           </View>
         );
       })}
 
+      {/* ⋯ групи. */}
+      <PropertySheet
+        visible={!!menuView && !editor}
+        title={menuView?.group.name ?? ''}
+        onClose={() => setMenuFor(null)}
+        colors={colors}
+        isDark={isDark}>
+        {menuView ? (
+          <View style={{ gap: 6 }}>
+            {menuStats?.total ? (
+              <OptionRow
+                label={menuAllDone ? g.restoreAllShort : g.doneAllShort}
+                icon={menuAllDone ? 'arrow.uturn.backward' : 'checkmark.circle'}
+                active={false}
+                colors={colors}
+                onPress={() => { setMenuFor(null); void setAllDone(menuView.group, menuView.period, !menuAllDone); }}
+              />
+            ) : null}
+            <OptionRow
+              label={g.addTasks}
+              icon="plus"
+              active={false}
+              colors={colors}
+              onPress={() => { const id = menuView.group.id; setMenuFor(null); openLater(() => setEditor({ mode: 'edit', groupId: id, tasksOnly: true })); }}
+            />
+            <OptionRow
+              label={g.copy}
+              icon="doc.on.doc"
+              active={false}
+              colors={colors}
+              onPress={() => { setMenuFor(null); onCopyGroup(menuView.group, menuView.shown); }}
+            />
+            <OptionRow
+              label={g.settingsShort}
+              icon="slider.horizontal.3"
+              active={false}
+              colors={colors}
+              onPress={() => { const id = menuView.group.id; setMenuFor(null); openLater(() => setEditor({ mode: 'edit', groupId: id })); }}
+            />
+          </View>
+        ) : null}
+      </PropertySheet>
+
+      {/* «Групи (N)» — УСІ групи, і ті, що в цьому періоді сховані. */}
+      <PropertySheet
+        visible={manageOpen && !editor}
+        title={g.manageTitle}
+        onClose={() => setManageOpen(false)}
+        colors={colors}
+        isDark={isDark}>
+        <View style={{ gap: 6 }}>
+          {groups.map(group => {
+            const view = periodGroupView(group, tasksById, periodIds);
+            return (
+              <View key={group.id} style={st.manageRow}>
+                <View style={{ flex: 1 }}>
+                  <OptionRow
+                    label={group.name}
+                    sub={g.manageSub.replace('{n}', String(view.period.length + view.outside.length)).replace('{p}', String(view.period.length))}
+                    active={false}
+                    color={group.color || t.text.secondary}
+                    colors={colors}
+                    onPress={() => { setManageOpen(false); openLater(() => setEditor({ mode: 'edit', groupId: group.id })); }}
+                  />
+                </View>
+                <IconAction
+                  label={g.deleteNamed.replace('{name}', group.name)}
+                  icon="trash"
+                  onPress={() => confirmDelete(group)}
+                  color={t.status.danger}
+                />
+              </View>
+            );
+          })}
+          <OptionRow
+            label={g.newGroup}
+            icon="plus"
+            active={false}
+            colors={colors}
+            onPress={() => { setManageOpen(false); openLater(() => setEditor({ mode: 'create', seed: [] })); }}
+          />
+        </View>
+      </PropertySheet>
+
       {editor ? (
         <TaskGroupEditor
-          key={editor.mode === 'edit' ? editor.groupId : 'new'}
+          key={editor.mode === 'edit' ? `${editor.groupId}:${editor.tasksOnly ? 'tasks' : 'all'}` : 'new'}
           state={editor}
           groups={groups}
           setGroups={setGroups}
@@ -291,6 +430,7 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
         />
       ) : null}
 
+      {/* «До групи…» — УСІ групи (і сховані в періоді) + «Нова група». */}
       <PropertySheet
         visible={!!bulkIds && !editor}
         title={g.pickGroup}
@@ -298,16 +438,20 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
         colors={colors}
         isDark={isDark}>
         <View style={{ gap: 6 }}>
-          {groups.map(group => (
-            <OptionRow
-              key={group.id}
-              label={group.name}
-              active={false}
-              color={group.color}
-              colors={colors}
-              onPress={() => { if (bulkIds) addToGroup(group.id, bulkIds); onBulkDone(); }}
-            />
-          ))}
+          {groups.map(group => {
+            const already = !!bulkIds?.length && bulkIds.every(id => group.taskIds.includes(id));
+            return (
+              <OptionRow
+                key={group.id}
+                label={group.name}
+                sub={already ? g.inGroup : undefined}
+                active={already}
+                color={group.color || t.text.secondary}
+                colors={colors}
+                onPress={() => { if (bulkIds) setGroups(prev => withTasksMovedTo(prev, group.id, bulkIds)); onBulkDone(); }}
+              />
+            );
+          })}
           <OptionRow
             label={`+ ${g.newGroup}`}
             active={false}
@@ -316,9 +460,7 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
             onPress={() => {
               const seed = bulkIds ?? [];
               onBulkDone();
-              // Аркуш вибору ще ~150 ms змонтований (NEW-02) — наступний
-              // відкриваємо після його закриття.
-              setTimeout(() => setEditor({ mode: 'create', seed }), 250);
+              openLater(() => setEditor({ mode: 'create', seed }));
             }}
           />
         </View>
@@ -327,17 +469,19 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
   );
 }
 
-function IconAction({ label, icon, onPress, color, disabled }: {
+function IconAction({ label, icon, onPress, color, disabled, testID }: {
   label: string;
   icon: React.ComponentProps<typeof IconSymbol>['name'];
   onPress: () => void;
   color: string;
   disabled?: boolean;
+  testID?: string;
 }) {
   return (
     <TouchableOpacity
       onPress={onPress}
       disabled={disabled}
+      testID={testID}
       hitSlop={HIT}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -376,6 +520,8 @@ function TaskGroupEditor({ state, groups, setGroups, pickerTasks, periodLabel, s
   const g = tr.taskGroups;
   const { t, isDark } = useDS();
   const existing = state.mode === 'edit' ? groups.find(item => item.id === state.groupId) : undefined;
+  // «Додати задачі» з ⋯ групи — той самий редактор, лише блок вибору задач.
+  const tasksOnly = state.mode === 'edit' && !!state.tasksOnly && !!existing;
   const [name, setName] = useState(existing?.name ?? '');
   const [color, setColor] = useState(existing?.color ?? TASK_GROUP_COLORS[groups.length % TASK_GROUP_COLORS.length]);
   const [taskIds, setTaskIds] = useState<string[]>(existing?.taskIds ?? (state.mode === 'create' ? state.seed : []));
@@ -399,7 +545,8 @@ function TaskGroupEditor({ state, groups, setGroups, pickerTasks, periodLabel, s
       const added = taskIds.filter(id => !initial.has(id));
       const removed = new Set(existing.taskIds.filter(id => !selected.has(id)));
       setGroups(prev => prev.map(item => {
-        if (item.id !== existing.id) return item;
+        // Задача — щонайбільше в одній групі: додані зникають з інших.
+        if (item.id !== existing.id) return added.length ? withTasksRemoved(item, added) ?? item : item;
         const merged = item.taskIds.filter(id => !removed.has(id));
         for (const id of added) if (!merged.includes(id)) merged.push(id);
         return {
@@ -413,7 +560,10 @@ function TaskGroupEditor({ state, groups, setGroups, pickerTasks, periodLabel, s
         };
       }));
     } else {
-      setGroups(prev => [...prev, buildTaskGroup({ name, color, taskIds, stopOthersOnStart: stopOthers, hideDone }, prev)]);
+      setGroups(prev => [
+        ...prev.map(item => withTasksRemoved(item, taskIds) ?? item),
+        buildTaskGroup({ name, color, taskIds, stopOthersOnStart: stopOthers, hideDone }, prev),
+      ]);
     }
     onClose();
   };
@@ -429,14 +579,15 @@ function TaskGroupEditor({ state, groups, setGroups, pickerTasks, periodLabel, s
   return (
     <PropertySheet
       visible
-      title={existing ? g.settings : g.editorNew}
+      title={tasksOnly ? `${g.addTasks} · ${existing!.name}` : existing ? g.settings : g.editorNew}
       onClose={onClose}
       colors={colors}
       isDark={isDark}
       footer={<SheetButtons colors={colors}
-        secondary={existing ? { label: tr.delete, onPress: remove, destructive: true } : { label: tr.cancel, onPress: onClose }}
+        secondary={existing && !tasksOnly ? { label: tr.delete, onPress: remove, destructive: true } : { label: tr.cancel, onPress: onClose }}
         primary={{ label: existing ? g.save : g.create, onPress: save }} />}>
       <View style={{ gap: 14 }}>
+        {!tasksOnly ? (<>
         <Text style={{ color: t.text.secondary, fontSize: 12 }}>{g.syncHint}</Text>
         <View style={{ gap: 6 }}>
           <Text style={[st.label, { color: t.text.primary }]}>{g.name}</Text>
@@ -484,6 +635,7 @@ function TaskGroupEditor({ state, groups, setGroups, pickerTasks, periodLabel, s
             <Switch value={hideDone} onValueChange={setHideDone} accessibilityLabel={g.hideDone} />
           </View>
         </View>
+        </>) : null}
 
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -520,17 +672,20 @@ function TaskGroupEditor({ state, groups, setGroups, pickerTasks, periodLabel, s
 }
 
 const st = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },
-  headText: { fontSize: 14, fontFamily: fontFamily.semibold },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  headText: { fontSize: 14, fontFamily: fontFamily.semibold, flexShrink: 1 },
   count: { fontSize: 12, fontFamily: fontFamily.semibold, fontVariant: ['tabular-nums'] },
-  newBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: radius.pill },
+  pillBtn: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 14, borderRadius: radius.pill, flexShrink: 1 },
+  plusBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   hint: { fontSize: 13, lineHeight: 18, padding: 12, borderRadius: radius.nested, overflow: 'hidden' },
   card: { borderRadius: radius.card, padding: 12 },
-  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  cardTitle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 2, flexWrap: 'nowrap' },
+  cardTitle: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   dot: { width: 10, height: 10, borderRadius: 5 },
   name: { fontSize: 15, fontFamily: fontFamily.semibold, flexShrink: 1 },
-  iconBtn: { width: 40, height: 44, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  outsideBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, alignSelf: 'flex-start', paddingRight: 8 },
+  manageRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   track: { height: 4, borderRadius: 2, overflow: 'hidden', marginTop: 4 },
   fill: { height: 4, borderRadius: 2 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 4 },

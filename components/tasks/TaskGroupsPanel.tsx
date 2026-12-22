@@ -24,6 +24,8 @@ import {
   TASK_GROUP_COLORS,
   TASK_GROUP_NAME_MAX,
   buildTaskGroup,
+  groupNeedsStopInMenu,
+  groupTimerAction,
   periodGroupView,
   planGroupStart,
   runningTaskIdSet,
@@ -74,6 +76,7 @@ type CardMode = { kind: 'group' } | { kind: 'picker'; selected: boolean; onPress
  * відкриваємо після його закриття, інакше iOS не покаже другий Modal.
  */
 const SHEET_SWAP_MS = 250;
+const openLater = (fn: () => void) => setTimeout(fn, SHEET_SWAP_MS);
 
 export interface TaskGroupsPanelProps {
   groups: TaskGroup[];
@@ -95,9 +98,19 @@ export interface TaskGroupsPanelProps {
   onToggle: (task: Task) => void;
   /** «Копіювати» групу: екран форматує задачі (taskToMarkdown) і показує тост. */
   onCopyGroup: (group: TaskGroup, tasks: Task[]) => void;
-  /** Задачі з «До групи» (масова дія або одна задача): показати вибір групи. */
-  bulkIds: string[] | null;
-  onBulkDone: () => void;
+}
+
+/** Кольори аркушів груп — однакові для смуги й для вибору «До групи…». */
+function useSheetColors(): CardColors {
+  const { t } = useDS();
+  return useMemo(() => ({
+    text: t.text.primary,
+    sub: t.text.secondary,
+    border: t.border.hairline,
+    dim: glassOf(t).surfaceSubtle,
+    accent: t.action.primary,
+    sheet: glassOf(t).sheet,
+  }), [t]);
 }
 
 type EditorState =
@@ -107,7 +120,7 @@ type EditorState =
 export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
   const {
     groups, setGroups, tasksById, periodIds, pickerTasks, periodLabel, sectionsOf, renderCard,
-    canEdit, onToggle, onCopyGroup, bulkIds, onBulkDone,
+    canEdit, onToggle, onCopyGroup,
   } = props;
   const { tr } = useI18n();
   const g = tr.taskGroups;
@@ -123,22 +136,13 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
   const running = useMemo(() => runningTaskIdSet(activeTimers), [activeTimers]);
   const views = useMemo(() => taskGroupsForPeriod(groups, tasksById, periodIds), [groups, tasksById, periodIds]);
 
-  const colors: CardColors = useMemo(() => ({
-    text: t.text.primary,
-    sub: t.text.secondary,
-    border: t.border.hairline,
-    dim: glassOf(t).surfaceSubtle,
-    accent: t.action.primary,
-    sheet: glassOf(t).sheet,
-  }), [t]);
+  const colors = useSheetColors();
 
   const toggleIn = (setter: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>, id: string) => setter(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   });
-
-  const openLater = (fn: () => void) => setTimeout(fn, SHEET_SWAP_MS);
 
   const runGroup = async (group: TaskGroup, work: () => Promise<string | null>) => {
     setBusyGroup(group.id);
@@ -229,6 +233,8 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
   const menuView = menuFor ? views.find(view => view.group.id === menuFor) ?? null : null;
   const menuStats = menuView ? taskGroupStats(menuView.period, running) : null;
   const menuAllDone = !!menuStats && menuStats.total > 0 && menuStats.done === menuStats.total;
+  // Рядок показує ▶, а частина таймерів уже йде — «Зупинити всі» в ⋯ (одним тапом).
+  const menuStop = !!menuStats && groupNeedsStopInMenu(menuStats);
 
   return (
     <View style={{ marginBottom: 16, gap: 8 }} testID="task-groups">
@@ -270,6 +276,7 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
         const outside = outsideOpen.has(group.id);
         const busy = busyGroup === group.id;
         const dot = group.color || t.text.secondary;
+        const progress = g.progressA11y.replace('{done}', String(stats.done)).replace('{total}', String(stats.total));
         return (
           <View key={group.id} testID={`task-group-${group.id}`} style={[st.card, { backgroundColor: glassOf(t).surface }]}>
             {/* Згорнута група — ОДИН рядок без переносу: крапка, назва, лічильник, ▶/■, ⋯. */}
@@ -278,17 +285,18 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
                 onPress={() => toggleIn(setExpanded, group.id)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: open }}
-                accessibilityLabel={(open ? g.collapse : g.expand).replace('{name}', group.name)}
+                // Мітка замінює дітей — лічильник done/total озвучуємо в ній.
+                accessibilityLabel={`${(open ? g.collapse : g.expand).replace('{name}', group.name)}, ${progress}`}
                 style={st.cardTitle}>
                 <IconSymbol name={open ? 'chevron.down' : 'chevron.right'} size={12} color={t.text.secondary} />
                 <View style={[st.dot, { backgroundColor: dot }]} />
                 <Text numberOfLines={1} style={[st.name, { color: t.text.primary }]}>{group.name}</Text>
                 <Text numberOfLines={1} style={[st.count, { color: t.text.secondary }]}>{stats.done}/{stats.total}</Text>
               </TouchableOpacity>
-              {stats.running ? (
+              {groupTimerAction(stats) === 'stop' ? (
                 <IconAction label={g.stopAll} icon="stop.fill" disabled={busy} onPress={() => void stopAll(group, period)} color={t.status.success} testID={`task-group-timer-${group.id}`} />
               ) : (
-                <IconAction label={g.startAll} icon="play.fill" disabled={busy || !stats.startable} onPress={() => void startAll(group, period)} color={t.text.primary} testID={`task-group-timer-${group.id}`} />
+                <IconAction label={g.startAll} icon="play.fill" disabled={busy || !stats.startable} onPress={() => void startAll(group, period)} color={stats.running ? t.status.success : t.text.primary} testID={`task-group-timer-${group.id}`} />
               )}
               <IconAction
                 label={g.menu.replace('{name}', group.name)}
@@ -300,7 +308,7 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
               />
             </View>
 
-            <View style={[st.track, { backgroundColor: t.surface.fill }]}>
+            <View style={[st.track, { backgroundColor: t.surface.fill }]} accessible={false} importantForAccessibility="no-hide-descendants">
               <View style={[st.fill, { width: `${stats.total ? Math.round((stats.done / stats.total) * 100) : 0}%`, backgroundColor: group.color || t.status.success }]} />
             </View>
 
@@ -347,6 +355,15 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
                 active={false}
                 colors={colors}
                 onPress={() => { setMenuFor(null); void setAllDone(menuView.group, menuView.period, !menuAllDone); }}
+              />
+            ) : null}
+            {menuStop ? (
+              <OptionRow
+                label={g.stopAllShort}
+                icon="stop.fill"
+                active={false}
+                colors={colors}
+                onPress={() => { setMenuFor(null); void stopAll(menuView.group, menuView.period); }}
               />
             ) : null}
             <OptionRow
@@ -429,17 +446,43 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
           onClose={() => setEditor(null)}
         />
       ) : null}
+    </View>
+  );
+}
 
-      {/* «До групи…» — УСІ групи (і сховані в періоді) + «Нова група». */}
+/**
+ * «До групи…» — вибір групи для задач з масової дії «Дії» або з картки однієї
+ * задачі. Змонтований екраном ЗАВЖДИ (і в «Колонках», і у «Виконаних»), а не
+ * в смузі груп: смуга є лише в режимі «Список». У переліку — УСІ групи (і
+ * сховані в періоді) + «Нова група» (той самий редактор, задачі вже обрані).
+ */
+export function TaskGroupPicker({ ids, onDone, groups, setGroups, pickerTasks, periodLabel, sectionsOf, renderCard }: {
+  ids: string[] | null;
+  onDone: () => void;
+  groups: TaskGroup[];
+  setGroups: TaskGroupsPanelProps['setGroups'];
+  pickerTasks: TaskGroupsPanelProps['pickerTasks'];
+  periodLabel: string;
+  sectionsOf: TaskGroupsPanelProps['sectionsOf'];
+  renderCard: TaskGroupsPanelProps['renderCard'];
+}) {
+  const { tr } = useI18n();
+  const g = tr.taskGroups;
+  const { t, isDark } = useDS();
+  const colors = useSheetColors();
+  const [createSeed, setCreateSeed] = useState<string[] | null>(null);
+
+  return (
+    <>
       <PropertySheet
-        visible={!!bulkIds && !editor}
+        visible={!!ids && !createSeed}
         title={g.pickGroup}
-        onClose={onBulkDone}
+        onClose={onDone}
         colors={colors}
         isDark={isDark}>
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: 6 }} testID="task-group-picker">
           {groups.map(group => {
-            const already = !!bulkIds?.length && bulkIds.every(id => group.taskIds.includes(id));
+            const already = !!ids?.length && ids.every(id => group.taskIds.includes(id));
             return (
               <OptionRow
                 key={group.id}
@@ -448,7 +491,7 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
                 active={already}
                 color={group.color || t.text.secondary}
                 colors={colors}
-                onPress={() => { if (bulkIds) setGroups(prev => withTasksMovedTo(prev, group.id, bulkIds)); onBulkDone(); }}
+                onPress={() => { if (ids) setGroups(prev => withTasksMovedTo(prev, group.id, ids)); onDone(); }}
               />
             );
           })}
@@ -458,14 +501,28 @@ export function TaskGroupsPanel(props: TaskGroupsPanelProps) {
             icon="plus"
             colors={colors}
             onPress={() => {
-              const seed = bulkIds ?? [];
-              onBulkDone();
-              openLater(() => setEditor({ mode: 'create', seed }));
+              const seed = ids ?? [];
+              onDone();
+              openLater(() => setCreateSeed(seed));
             }}
           />
         </View>
       </PropertySheet>
-    </View>
+
+      {createSeed ? (
+        <TaskGroupEditor
+          state={{ mode: 'create', seed: createSeed }}
+          groups={groups}
+          setGroups={setGroups}
+          pickerTasks={pickerTasks}
+          periodLabel={periodLabel}
+          sectionsOf={sectionsOf}
+          renderCard={renderCard}
+          colors={colors}
+          onClose={() => setCreateSeed(null)}
+        />
+      ) : null}
+    </>
   );
 }
 

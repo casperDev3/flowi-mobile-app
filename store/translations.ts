@@ -57,7 +57,9 @@ export type TaskGroupsKey =
   | 'copied'
   | 'toGroupSingle'
   | 'deleteNamed'
-  | 'inGroup';
+  | 'inGroup'
+  | 'stopAllShort'
+  | 'progressA11y';
 
 export type IntegrationsHubKey =
   | 'title'
@@ -7147,6 +7149,8 @@ const uk: Translations = {
     toGroupSingle: 'До групи…',
     deleteNamed: 'Видалити групу «{name}»',
     inGroup: 'Зараз у цій групі',
+    stopAllShort: 'Зупинити всі',
+    progressA11y: 'виконано {done} з {total}',
   },
   // ── area: integrations-hub (worksection-2way §13) ──
   integrationsHub: {
@@ -10786,6 +10790,8 @@ const en: Translations = {
     toGroupSingle: 'To group…',
     deleteNamed: 'Delete group “{name}”',
     inGroup: 'Currently in this group',
+    stopAllShort: 'Stop all',
+    progressA11y: '{done} of {total} done',
   },
   // ── area: integrations-hub (worksection-2way §13) ──
   integrationsHub: {

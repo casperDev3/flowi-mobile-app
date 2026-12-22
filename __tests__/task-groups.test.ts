@@ -8,6 +8,8 @@ import { formatTaskMarkdown } from '@/utils/taskMarkdown';
 import { PROJECT_COLLECTIONS } from '@/utils/projectStream';
 import {
   buildTaskGroup,
+  groupNeedsStopInMenu,
+  groupTimerAction,
   normalizeTaskGroup,
   normalizeTaskGroups,
   periodGroupView,
@@ -72,6 +74,27 @@ test('«Запустити всі» з stopOthersOnStart не зупиняє у�
   const plan = planGroupStart({ stopOthersOnStart: true, taskIds: ['a', 'out'] }, [task('a')], timers, () => true);
   expect(plan.start.map(t => t.id)).toEqual(['a']);
   expect(plan.stopTaskIds).toEqual(['x']);
+});
+
+test('▶ лишається, поки є що запустити, навіть коли частина таймерів уже йде', () => {
+  // a — іде, b — можна запустити: «Таймер усім» стартує лише b, без зупинок у групі.
+  const tasks = [task('a'), task('b')];
+  const timers = [{ id: 'task:a', taskId: 'a', startedAt: 'x' }] as any;
+  const plan = planGroupStart({ stopOthersOnStart: true, taskIds: ['a', 'b'] }, tasks, timers, () => true);
+  expect(plan.start.map(t => t.id)).toEqual(['b']);
+  expect(plan.stopTaskIds).toEqual([]);
+  expect(plan.skipped).toBe(0);
+  const mixed = taskGroupStats(tasks, new Set(['a']));
+  expect(groupTimerAction(mixed)).toBe('start');
+  expect(groupNeedsStopInMenu(mixed)).toBe(true);
+  // Усе незавершене йде — ■.
+  const allRunning = taskGroupStats([task('a'), task('c', 'done')], new Set(['a']));
+  expect(groupTimerAction(allRunning)).toBe('stop');
+  expect(groupNeedsStopInMenu(allRunning)).toBe(false);
+  // Нічого не йде й нема що запускати — вимкнений ▶.
+  const idle = taskGroupStats([task('c', 'done')], new Set());
+  expect(groupTimerAction(idle)).toBe('start');
+  expect(groupNeedsStopInMenu(idle)).toBe(false);
 });
 
 test('перенесення в групу: додає в цільову й прибирає з інших', () => {

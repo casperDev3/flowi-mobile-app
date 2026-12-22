@@ -160,6 +160,21 @@ export function taskGroupStats(tasks: readonly Task[], runningTaskIds: ReadonlyS
   return { total: tasks.length, done, running, startable };
 }
 
+/**
+ * Одна кнопка таймера в рядку групи (▶/■). ▶ — поки є що запустити, навіть
+ * якщо частина задач уже йде (planGroupStart пропускає запущені); ■ — лише
+ * коли запускати нічого, а щось іде. «Зупинити всі» при змішаному стані —
+ * у меню ⋯ (див. groupNeedsStopInMenu).
+ */
+export function groupTimerAction(stats: Pick<TaskGroupStats, "running" | "startable">): "start" | "stop" {
+  return stats.startable === 0 && stats.running > 0 ? "stop" : "start";
+}
+
+/** Кнопка рядка показує ▶, хоча таймери вже йдуть — «Зупинити всі» дає меню ⋯. */
+export function groupNeedsStopInMenu(stats: Pick<TaskGroupStats, "running" | "startable">): boolean {
+  return stats.running > 0 && groupTimerAction(stats) === "start";
+}
+
 /** id задач, у яких зараз іде таймер. */
 export function runningTaskIdSet(timers: readonly ActiveTimer[]): Set<string> {
   const ids = new Set<string>();
